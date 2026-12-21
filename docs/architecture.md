@@ -39,8 +39,21 @@ The concept `Described<T>` requires the three, and a field for every member: a m
 not compile. The members' names come from Boost.PFR, so no name is written twice. Every generic piece — the
 repository, the service, the query, the C conversion — works on any `Described` type.
 
-Member types the library maps today: `Id`, `double`, `std::string`, and an enum (stored as its declared name, by
-magic_enum).
+| Member | SQLite column | In a query (JSON) | In a C row |
+|---|---|---|---|
+| `zerox::core::Id`, `std::int64_t` | INTEGER | an integer | `int64_t` |
+| `bool` | INTEGER 0/1 | `true` / `false` | `bool` |
+| `double` | REAL | a number | `double` |
+| `std::string` | TEXT | a string | a struct with `char text[N]` |
+| an enum | TEXT, its declared name | a declared name | the C enum at the same position |
+| `zerox::core::Utc_time` (`sys_time<microseconds>`) | INTEGER, microseconds since 1970 UTC | `"YYYY-MM-DDTHH:MM:SS[.ffffff]Z"` | `int64_t` microseconds |
+| `std::optional<M>`, M any of the above | M's, NULL allowed | M's, or `null` | `struct { bool has_value; <M's C type> value; }` |
+
+One place says it: `zerox::core::Field_type<M>` (`zerox/core/field_type.hpp`). The repository, the query and the
+check ask it; a member of any other type does not satisfy `Described<T>`. In a query, `["x", "=", null]` is
+`IS NULL` and `["x", "<>", null]` `IS NOT NULL`; a NULL compared with a value is false, and NULLs sort first — the
+same in SQLite and in `apply<T>`. A `Field`'s limits apply to `double` and `std::int64_t` members, and to an
+optional of them that holds a value.
 
 ## Integrity: the database and the domain
 

@@ -36,7 +36,8 @@ struct zerox::core::Describe<my::Cue> {
 };
 ```
 
-The first member is the id (0 means "not saved yet"). Member types: `Id`, `double`, `std::string`, an enum.
+The first member is the id (0 means "not saved yet"). Member types: `Id`, `std::int64_t`, `bool`, `double`,
+`std::string`, an enum, `zerox::core::Utc_time`, and `std::optional` of any of them (docs/architecture.md, "A record").
 `zerox::core::check(row)` refuses a `double` that is NaN or outside its field's limits, naming the member.
 
 ## 2. Declare its integrity — `zerox::db::Schema<T>`

@@ -15,6 +15,7 @@ db∥domain{siblings over core: only the app's composition joins them}
 DescriptorBesideTheStruct{Describe<T>+Boost.PFR}→one repository, one service, one C conversion for every record type
 IntegrityInTheDb{Schema<T>: FK RESTRICT, unique, indexes}+RulesInTheDomain{IRule<T> inside the run}
 OneConnection{Sqlite_db: recursive mutex, locked/run, WAL, savepoints, after_commit outside the lock}
+FieldTypesInOnePlace{Field_type<M>: storage, nullable, stored⇄member, JSON; Value=SQLite storage (NULL,INTEGER,REAL,TEXT); Id,int64,bool,double,string,enum,Utc_time,optional}
 ReadsInPages{Load_options DevExtreme shape, max_page_size 1000, values always bound}
 SeedOnce{Seeder<T...>+PRAGMA user_version}
 SettingsLayers{defaults<file<environment<arguments; prefixes from app_name; host passes its arguments}

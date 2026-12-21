@@ -1,16 +1,15 @@
 §MBEL:5.0
 
 [FOCUS]
-@plan::tasks/03-field-types/plan.md{©User 2026-12-21 «quello va finito»: int64, bool, Utc_time, optional in one Field_type table; store, query, C door}
+@done::03-field-types✓{int64, bool, Utc_time, optional through Field_type; 229/229 debug+asan macOS; Linux not run (Docker disk full)}
 @progress::piano completo✓{b01 la tabella+Value+compare_stored; b02 query via Field_type; b03 repository via Field_type+IS NULL/IS NOT NULL; b04 C door: int64/bool/Utc_time/optional; regression 229✓}
-@state::GROWING_WITH_SIMBI{no release, no tag until SimBi is done; only what SimBi finds missing is added, when SimBi needs it}
-@branch::simbi-develop{©User 2026-12-21: while SimBi is built, what the library lacks lands here, no releases; at SimBi's end simbi-develop→main→PR main→production, one release}
+@state::GROWING{no release, no tag until SimBi is done; the basics every project needs are complete, what SimBi finds missing is added; nothing app-specific}
+@branch::develop{©User 2026-12-21: the library's work while SimBi is built, no release; at SimBi's end develop→main, one release; «cambia nome del branch, non c'entra con simbi»}
 
 [DECISIONS]
-@develop::simbi-develop©User 2026-12-21{«tenere aperto feature su libreria tipo simbi-develop… le aggiungiamo senza fare rilasci fino alla fine del simbi»; SimBi's submodule follows this branch}
 @repo::github.com/0ics-srls/zerox.cpp.core PUBLIC©User 2026-12-21
 @names::namespaces zerox::core|db|domain|app|facade|testing, targets zerox_<layer> with aliases zerox::<layer>©User 2026-12-21
-@consumers::submodule externals/zerox.cpp.core pinned to a tag©User 2026-12-21
+@consumers::submodule externals/zerox.cpp.core following branch develop while SimBi is built©User 2026-12-21
 @install::¬install/export of a CMake package yet{dependencies from FetchContent; one Boost 1.93 cmake release>boost_pfr+asio local targets✓b01}→with the multiplatform step, when dependencies come from a package manager
 
 [NEXT]

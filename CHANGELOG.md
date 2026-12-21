@@ -11,7 +11,7 @@ The version has one source, `project(zerox_cpp_core VERSION …)` in `CMakeLists
 ## [Unreleased]
 
 No release while the library grows with SimBi (owner, 2026-12-21): what SimBi finds missing lands on the
-branch `simbi-develop`; one release when SimBi is done.
+branch `develop`; one release when SimBi is done.
 
 Linux: the library builds and passes its whole suite on Linux as on macOS, and no system header is left in it.
 
@@ -24,7 +24,14 @@ Linux: the library builds and passes its whole suite on Linux as on macOS, and n
   a program without a shell (Boost.Process), for a consumer's command-line tests.
 - PlatformFolders 4.3.0: the data folder of each system.
 
+- Field types: `std::int64_t`, `bool`, `zerox::core::Utc_time` (UTC, microseconds; ISO 8601 in a query, parsed by
+  Howard Hinnant's `date` 3.0.6) and `std::optional<M>` (a NULL column, `null` in a query, `{has_value, value}` in C),
+  through one table, `zerox::core::Field_type<M>` (`zerox/core/field_type.hpp`), that the repository, the query
+  and the check share; `IS NULL` / `IS NOT NULL` in queries; limits on integers.
+
 ### Changed
+- **Breaking:** `zerox::core::Value` is the stored form, `std::variant<std::monostate, std::int64_t, double,
+  std::string>` (an `Id` condition holds its `int64_t`); `Operator` and `Value` live in `zerox/core/field_type.hpp`.
 - One Boost, 1.93.0, fetched once (PFR, Asio, DLL, Process, Nowide), instead of Boost.PFR 1.88 and standalone
   Asio 1.40.
 - **Breaking:** `zerox::app::Job_runner` takes a `boost::asio::any_io_executor`; include `<boost/asio.hpp>`. Link
