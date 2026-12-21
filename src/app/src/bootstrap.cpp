@@ -53,20 +53,13 @@ std::expected<zerox::core::Settings_sources, zerox::core::Error> process_sources
     return sources;
 }
 
-std::expected<zerox::core::Settings, zerox::core::Error> read_settings(std::string_view app_name,
-                                                        std::span<const std::string> own_arguments) {
-    auto sources = process_sources(app_name, own_arguments);
-    if (!sources.has_value()) {
-        return std::unexpected(sources.error());
-    }
-    auto settings = zerox::core::parse_settings(*sources);
-    if (!settings.has_value()) {
-        return std::unexpected(settings.error());
-    }
+namespace detail {
 
+std::expected<void, zerox::core::Error> prepare_data_dir(const zerox::core::Db_settings& db,
+                                                         const zerox::core::Settings_sources& sources) {
     // The data dir is created when the db file is meant to be in it; any other folder must exist.
-    const std::filesystem::path db_path(settings->db.path);
-    if (db_path.parent_path() == std::filesystem::path(sources->data_dir)) {
+    const std::filesystem::path db_path(db.path);
+    if (db_path.parent_path() == std::filesystem::path(sources.data_dir)) {
         std::error_code error;
         std::filesystem::create_directories(db_path.parent_path(), error);
         if (error) {
@@ -74,7 +67,9 @@ std::expected<zerox::core::Settings, zerox::core::Error> read_settings(std::stri
                                                db_path.parent_path().string() + ": " + error.message()});
         }
     }
-    return *settings;
+    return {};
 }
+
+}  // namespace detail
 
 }  // namespace zerox::app

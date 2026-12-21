@@ -17,9 +17,32 @@ namespace zerox::app {
 [[nodiscard]] std::expected<zerox::core::Settings_sources, zerox::core::Error> process_sources(
     std::string_view app_name, std::span<const std::string> own_arguments);
 
-// The settings of the app named `app_name` from its arguments: the layers < file < environment < arguments, then
-// the data dir created when the db file is meant to be in it.
-[[nodiscard]] std::expected<zerox::core::Settings, zerox::core::Error> read_settings(
-    std::string_view app_name, std::span<const std::string> own_arguments);
+namespace detail {
+
+// The data dir is created when the db file is meant to be in it; any other folder must exist.
+[[nodiscard]] std::expected<void, zerox::core::Error> prepare_data_dir(const zerox::core::Db_settings& db,
+                                                                       const zerox::core::Settings_sources& sources);
+
+}  // namespace detail
+
+// The settings of the app named `app_name` in the shape `S` from its arguments: process_sources →
+// parse_settings<S> → detail::prepare_data_dir(settings.db, sources) → the settings. The layers stay
+// < file < environment < arguments; the data dir is created when the db file is meant to be in it.
+template <zerox::core::Settings_shape S = zerox::core::Settings>
+[[nodiscard]] std::expected<S, zerox::core::Error> read_settings(std::string_view app_name,
+                                                                 std::span<const std::string> own_arguments) {
+    auto sources = process_sources(app_name, own_arguments);
+    if (!sources.has_value()) {
+        return std::unexpected(sources.error());
+    }
+    auto settings = zerox::core::parse_settings<S>(*sources);
+    if (!settings.has_value()) {
+        return std::unexpected(settings.error());
+    }
+    if (auto prepared = detail::prepare_data_dir(settings->db, *sources); !prepared.has_value()) {
+        return std::unexpected(prepared.error());
+    }
+    return *settings;
+}
 
 }  // namespace zerox::app

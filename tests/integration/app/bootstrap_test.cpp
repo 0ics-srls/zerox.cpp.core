@@ -12,6 +12,7 @@
 #include <zerox/app/bootstrap.hpp>
 #include <zerox/core/error.hpp>
 #include <zerox/core/settings.hpp>
+#include <zerox/testing/sample_settings.hpp>
 #include <zerox/testing/temp_dir.hpp>
 
 namespace {
@@ -23,6 +24,7 @@ using zerox::app::process_sources;
 using zerox::app::read_settings;
 using zerox::core::Error_code;
 using zerox::core::Log_level;
+using zerox::testing::Sample_settings;
 using zerox::testing::Temp_dir;
 
 TEST(BootstrapTest, ProcessSourcesNameTheProcessAfterItsExecutable) {
@@ -73,6 +75,29 @@ TEST(BootstrapTest, ReadSettingsWithAnInvalidSettingReturnsTheSettingsError) {
     ASSERT_FALSE(settings.has_value());
     EXPECT_EQ(settings.error().code, Error_code::invalid);
     EXPECT_EQ(settings.error().field, "log.level");
+}
+
+TEST(BootstrapTest, ReadSettingsOfAnAppsShapeReadsItsOwnSectionFromItsArguments) {
+    Temp_dir dir{"bootstrap_shape"};
+    const std::vector<std::string> own{"--bootstrap_test:db:path=" + dir.path("a.db").string(),
+                                       "--bootstrap_test:log:path=" + dir.path("a.jsonl").string(),
+                                       "--bootstrap_test:sync:port=9000"};
+    const auto settings = read_settings<Sample_settings>(app_name, own);
+    ASSERT_TRUE(settings.has_value());
+    EXPECT_EQ(settings->sync.port, 9000);
+    EXPECT_EQ(settings->sync.server, "localhost");
+    EXPECT_EQ(settings->db.path, dir.path("a.db").string());
+}
+
+TEST(BootstrapTest, ReadSettingsOfAnAppsShapeRefusesItsSectionsBadValue) {
+    Temp_dir dir{"bootstrap_shape_bad"};
+    const std::vector<std::string> own{"--bootstrap_test:db:path=" + dir.path("a.db").string(),
+                                       "--bootstrap_test:log:path=" + dir.path("a.jsonl").string(),
+                                       "--bootstrap_test:sync:port=abc"};
+    const auto settings = read_settings<Sample_settings>(app_name, own);
+    ASSERT_FALSE(settings.has_value());
+    EXPECT_EQ(settings.error().code, Error_code::invalid);
+    EXPECT_EQ(settings.error().field, "sync.port");
 }
 
 }  // namespace
