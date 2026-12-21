@@ -1,18 +1,22 @@
 #pragma once
 
 // The one place C ⇄ record: the conversions are derived by member name from PFR, never written per
-// type. By member: Id ⇄ int64_t; double ⇄ double; std::string ⇄ any C struct with a char text[N]
-// member; enum ⇄ the C enum by position. The shape is checked at compile time: same member count, same
-// names in order, and every C enumerator's name ends with the core enumerator's name upper-cased.
+// type. By member: Id ⇄ int64_t; int64_t ⇄ int64_t; bool ⇄ bool; double ⇄ double; std::string ⇄ any
+// C struct with a char text[N] member; Utc_time ⇄ int64_t microseconds since 1970 UTC; enum ⇄ the C
+// enum by position; optional<M> ⇄ a C struct with has_value and the inner member's C type. The shape
+// is checked at compile time: same member count, same names in order, and every C enumerator's name
+// ends with the core enumerator's name upper-cased.
 
 #include <boost/pfr.hpp>
 #include <magic_enum/magic_enum.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -20,6 +24,7 @@
 
 #include <zerox/core/error.hpp>
 #include <zerox/core/id.hpp>
+#include <zerox/core/utc_time.hpp>
 
 namespace zerox::facade {
 
@@ -29,6 +34,13 @@ template <class C>
 concept C_name = std::is_array_v<std::remove_cvref_t<decltype(std::declval<C&>().text)>> &&
                  std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_cvref_t<decltype(std::declval<C&>().text)>>>,
                                 char>;
+
+// A C struct that carries an optional member: has_value says whether value holds one.
+template <class C>
+concept C_optional = requires(C c) {
+    { c.has_value } -> std::convertible_to<bool>;
+    c.value;
+};
 
 // A C caller may put any integer in a C enum, and loading one that holds a value outside its declared set
 // is undefined: its bytes are read as the integer they are, and the caller checks the range.
@@ -45,6 +57,11 @@ namespace detail {
 
 template <class T, std::size_t I>
 using member_of = std::remove_cvref_t<decltype(boost::pfr::get<I>(std::declval<T&>()))>;
+
+template <class>
+struct is_optional : std::false_type {};
+template <class T>
+struct is_optional<std::optional<T>> : std::true_type {};
 
 consteval std::string uppercased(std::string_view name) {
     std::string made;
@@ -90,13 +107,15 @@ consteval bool shape_matches() {
     }
 }
 
-// Id ⇄ int64_t, double ⇄ double, std::string ⇄ the C name struct (truncated, its end inside the buffer),
-// enum ⇄ the C enum by position.
+// Id ⇄ int64_t, int64_t ⇄ int64_t, bool ⇄ bool, double ⇄ double, std::string ⇄ the C name struct
+// (truncated, its end inside the buffer), Utc_time ⇄ int64_t microseconds since 1970 UTC, enum ⇄ the
+// C enum by position, optional<M> ⇄ the C optional (has_value, then the inner member).
 template <class M, class C>
 [[nodiscard]] C to_c_member(const M& value) {
     if constexpr (std::is_same_v<M, zerox::core::Id>) {
         return static_cast<C>(value.value);
-    } else if constexpr (std::is_same_v<M, double>) {
+    } else if constexpr (std::is_same_v<M, std::int64_t> || std::is_same_v<M, bool> ||
+                         std::is_same_v<M, double>) {
         return static_cast<C>(value);
     } else if constexpr (std::is_same_v<M, std::string>) {
         static_assert(C_name<C>, "the C name member is a struct with a char text[N] member");
@@ -106,20 +125,37 @@ template <class M, class C>
         std::memcpy(name.text, value.data(), shown);
         name.text[shown] = '\0';
         return name;
+    } else if constexpr (std::is_same_v<M, zerox::core::Utc_time>) {
+        return static_cast<C>(value.time_since_epoch().count());
     } else if constexpr (std::is_enum_v<M>) {
         static_assert(enum_names_match<M, C>(), "the C enum's names must end with the core's, upper-cased");
         return static_cast<C>(magic_enum::enum_index(value).value_or(0));
+    } else if constexpr (is_optional<M>::value) {
+        static_assert(C_optional<C>, "the C optional member is a struct with has_value and value");
+        using Inner = typename M::value_type;
+        using C_inner = std::remove_cvref_t<decltype(std::declval<C&>().value)>;
+        C made{};
+        if (value.has_value()) {
+            made.has_value = true;
+            made.value = to_c_member<Inner, C_inner>(*value);
+        }
+        return made;
     } else {
         static_assert(sizeof(M) == 0, "unsupported member type");
     }
 }
 
 // The reverse, with the refusals: a name without its end inside the buffer, an enum member holding a
-// value outside the declared set (a C caller may put any integer there).
+// value outside the declared set (a C caller may put any integer there); an optional whose has_value
+// is false reads as nullopt and ignores its value.
 template <class M, class C>
 [[nodiscard]] std::expected<M, zerox::core::Error> from_c_member(std::string_view field, const C& value) {
     if constexpr (std::is_same_v<M, zerox::core::Id>) {
         return zerox::core::Id{static_cast<std::int64_t>(value)};
+    } else if constexpr (std::is_same_v<M, std::int64_t>) {
+        return static_cast<std::int64_t>(value);
+    } else if constexpr (std::is_same_v<M, bool>) {
+        return static_cast<bool>(value);
     } else if constexpr (std::is_same_v<M, double>) {
         return static_cast<double>(value);
     } else if constexpr (std::is_same_v<M, std::string>) {
@@ -132,6 +168,9 @@ template <class M, class C>
         }
         return std::string(value.text,
                            static_cast<std::size_t>(static_cast<const char*>(end) - value.text));
+    } else if constexpr (std::is_same_v<M, zerox::core::Utc_time>) {
+        return zerox::core::Utc_time{
+            std::chrono::microseconds{static_cast<std::int64_t>(value)}};
     } else if constexpr (std::is_enum_v<M>) {
         static_assert(enum_names_match<M, C>(), "the C enum's names must end with the core's, upper-cased");
         const auto raw = raw_value(value);
@@ -141,6 +180,14 @@ template <class M, class C>
                 zerox::core::Error{zerox::core::Error_code::invalid, std::string(field), "outside the declared set"});
         }
         return static_cast<M>(raw);
+    } else if constexpr (is_optional<M>::value) {
+        static_assert(C_optional<C>, "the C optional member is a struct with has_value and value");
+        if (!value.has_value) {
+            return std::nullopt;
+        }
+        using Inner = typename M::value_type;
+        using C_inner = std::remove_cvref_t<decltype(std::declval<C&>().value)>;
+        return from_c_member<Inner, C_inner>(field, value.value);
     } else {
         static_assert(sizeof(M) == 0, "unsupported member type");
     }
