@@ -13,5 +13,7 @@
 @install::¬install/export of a CMake package yet{dependencies from FetchContent; one Boost 1.93 cmake release>boost_pfr+asio local targets✓b01}→with the multiplatform step, when dependencies come from a package manager
 
 [NEXT]
+⚡04-settings-log-jobs-field-types{tasks/04-settings-log-jobs-field-types/plan.md, 9 blocks: from_text, duration, blob(hex, Boost.Algorithm), sqlite BLOB, C door duration+blob, settings of any shape, read_settings<S>, log.console→stderr sink, job_door kit (Cancel+progress_of)}©User 2026-12-21{«1 ok 2 fallo 3 ok 4 ok 5 un todo»}
+?ImportFromAnOlderDb{TODO ©User 2026-12-21: a new app version opens a new db and imports the rows of the older one; nothing written yet, decided when an app needs it}
 ?Windows{clang GNU driver+MSVC STL/SDK on the owner VM; Boost.Nowide for UTF-8 paths (spdlog file sink, SQLite path); no TSan there}
 ?iOS{preset+build; config file in the read-only bundle; Boost.Process environment on iOS to check}
