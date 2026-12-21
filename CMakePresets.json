@@ -14,7 +14,8 @@
       "inherits": "debug",
       "binaryDir": "${sourceDir}/build/asan",
       "cacheVariables": {
-        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer"
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "ZEROX_LINT_TIDY": "OFF"
       }
     },
     {
@@ -22,7 +23,8 @@
       "inherits": "debug",
       "binaryDir": "${sourceDir}/build/tsan",
       "cacheVariables": {
-        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer"
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "ZEROX_LINT_TIDY": "OFF"
       }
     }
   ],

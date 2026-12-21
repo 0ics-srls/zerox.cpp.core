@@ -17,7 +17,9 @@ Linux: the library builds and passes its whole suite on Linux as on macOS, and n
 
 ### Added
 - Linux support: clang 23 with libstdc++ 14. `tools/linux/Dockerfile` and `tools/linux/run.sh` give the toolchain in
-  Docker; CI runs the suite and its AddressSanitizer run on macOS and on Linux.
+  Docker.
+- ccache, when the machine has it, for every compilation; clang-tidy runs in the debug build only
+  (`ZEROX_LINT_TIDY`, OFF in the asan and tsan presets).
 - `zerox::testing::run_program(program, arguments, extra_environment)` → `Program_result{exit_code, out, err}`: runs
   a program without a shell (Boost.Process), for a consumer's command-line tests.
 - PlatformFolders 4.3.0: the data folder of each system.

@@ -18,7 +18,7 @@ app is built on. No app's name and no app's records are in it: an app brings its
 ## Requirements
 
 - C++23: macOS (Apple clang 21 or newer) or Linux (clang 21+ with libstdc++ 14; `tools/linux/run.sh` gives the
-  toolchain in Docker, the same one CI uses).
+  toolchain in Docker).
 - CMake 3.29 or newer, Ninja, clang-tidy (the build runs it on every target: a finding fails the build).
 - SQLite of the system on Apple (the Apple SDK), bundled by SQLiteCpp everywhere else.
 - The executable's path, the environment and the data folder come from Boost.DLL, Boost.Process and PlatformFolders
@@ -137,8 +137,9 @@ tools/linux/run.sh sh -c 'cmake --preset debug && cmake --build --preset debug &
 ## Versions
 
 [Semantic Versioning](https://semver.org): each release is a tag `v<major>.<minor>.<patch>`, its changes in
-[CHANGELOG.md](CHANGELOG.md). Work lands on `main`; a release is the pull request `main → production`, the only place
-CI runs (macOS and Linux), and its tag is put on `production`'s merge commit. Use a tag, or `production`. The version is written once, in `project()`, and the code reads it as
+[CHANGELOG.md](CHANGELOG.md). There is no CI: a project builds the library from source, as a submodule, and its
+own build runs the library's lint gate. Before a release the checks run on the developer's machine — macOS, and
+Linux through `tools/linux/run.sh`. The version is written once, in `project()`, and the code reads it as
 `zerox::core::version` (`zerox/core/version.hpp`).
 
 ## License

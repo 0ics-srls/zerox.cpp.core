@@ -14,7 +14,7 @@ GoogleTest§1.17.0+Boost§1.93.0{one fetch: pfr, asio, dll, process, nowide; std
 
 [BUILD]
 preset::debug|asan|tsan{Ninja, build/<preset>}
-LintGate{-Werror+clang-tidy WarningsAsErrors}←cmake/lint-gate.cmake; helpers zerox_target|zerox_unit_test|zerox_integration_test|zerox_dev_race_test|zerox_dev_bench←cmake/zerox.cmake
+LintGate{-Werror+clang-tidy WarningsAsErrors, tidy only where ZEROX_LINT_TIDY=ON (OFF in asan/tsan presets)}←cmake/lint-gate.cmake; ccache when present; helpers zerox_target|zerox_unit_test|zerox_integration_test|zerox_dev_race_test|zerox_dev_bench←cmake/zerox.cmake
 option::ZEROX_CPP_CORE_TESTS{default PROJECT_IS_TOP_LEVEL}+ZEROX_DEV_BENCH{default OFF}
 ast-grep{.ast-grep/_shared: secrets, SQL concatenation, TODO without issue}
 
@@ -26,4 +26,4 @@ tests/unit{core, domain, facade}+tests/integration{db, app, testing}+tests/suppo
 
 [REMOTE]
 @origin::github.com/0ics-srls/zerox.cpp.core{public}
-!release::PR main→production{CI ONLY there: .github/workflows/ci.yml on pull_request to production; ¬CI on push to main (GitHub minutes); tag v<version> on production merge commit}©User 2026-12-21
+!ci::none©User 2026-12-21{«spegni ci/cd, non faccio distribuzione su github, me lo compilo in progetto»: no workflow; checks run locally, macOS + tools/linux/run.sh}
