@@ -1,6 +1,6 @@
 #pragma once
 
-#include <unistd.h>
+#include <boost/process/v2/pid.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -21,7 +21,8 @@ class Temp_dir {
 public:
     explicit Temp_dir(std::string_view name) {
         static std::atomic<std::uint64_t> next{0};
-        const std::string unique = std::format("{}-{}-{}", name, ::getpid(), next.fetch_add(1));
+        const std::string unique = std::format("{}-{}-{}", name, boost::process::v2::current_pid(),
+                                               next.fetch_add(1));
         m_dir = std::filesystem::temp_directory_path() / "zerox-tests" / unique;
         std::error_code ec;
         std::filesystem::remove_all(m_dir, ec);
