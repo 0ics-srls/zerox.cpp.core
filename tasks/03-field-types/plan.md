@@ -5,7 +5,7 @@
 ## The project
 zerox.cpp.core is the reusable C++23 core of 0ics, public at `github.com/0ics-srls/zerox.cpp.core` (MIT; v0.2.0 runs
 on macOS and Linux). This plan is executed from the SimBi repository `/Users/mail0ics.it/dev/simbi-app/`, where the
-library is the git submodule **`/Users/mail0ics.it/dev/simbi-app/externals/zerox.cpp.core/`** on its branch `main`.
+library is the git submodule **`/Users/mail0ics.it/dev/simbi-app/externals/zerox.cpp.core/`** on its branch `simbi-develop` (the library's work while SimBi is built; no release from it until SimBi is done).
 Every path below is relative to that folder; **every git command — a block's commit included — runs in that
 repository** (`git -C externals/zerox.cpp.core …`), and the Memory Bank a block updates is the library's,
 `externals/zerox.cpp.core/memory-bank/`. Nothing of SimBi's own files changes.
