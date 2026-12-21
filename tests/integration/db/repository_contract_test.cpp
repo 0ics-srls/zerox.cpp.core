@@ -20,6 +20,7 @@
 
 namespace {
 
+using zerox::core::apply;
 using zerox::core::Condition;
 using zerox::testing::Cue;
 using zerox::core::Error;
@@ -29,7 +30,9 @@ using zerox::core::Id;
 using zerox::core::IRepository;
 using zerox::core::Load_options;
 using zerox::core::Operator;
+using zerox::core::parse_load_options;
 using zerox::testing::Player;
+using zerox::testing::Session;
 using zerox::core::Sort_key;
 using zerox::testing::Tip_shape;
 using zerox::db::Sqlite_db;
@@ -37,6 +40,7 @@ using zerox::db::Sqlite_repository;
 using zerox::testing::a_cue;
 using zerox::testing::a_player;
 using zerox::testing::cues_for_queries;
+using zerox::testing::sessions_for_queries;
 using zerox::testing::Memory_repository;
 using zerox::testing::Temp_dir;
 
@@ -179,6 +183,83 @@ TEST(MemoryRepositoryLoadTest, SetFailureIsReturnedFromLoadByIdAndFromLoadByQuer
     const auto by_query = repo.load(Load_options{});
     ASSERT_FALSE(by_query.has_value());
     EXPECT_EQ(by_query.error().code, Error_code::storage);
+}
+
+// A fresh repository over Session: the in-memory fake, and the real SQLite file at `path`.
+class Memory_session_maker {
+public:
+    static std::shared_ptr<IRepository<Session>> make(const std::filesystem::path& path) {
+        (void)path;
+        return std::make_shared<Memory_repository<Session>>();
+    }
+};
+
+class Sqlite_session_maker {
+public:
+    static std::shared_ptr<IRepository<Session>> make(const std::filesystem::path& path) {
+        auto opened = Sqlite_db::open(path);
+        EXPECT_TRUE(opened.has_value());
+        if (!opened.has_value()) return nullptr;
+        // The rows' player must exist: the session table's foreign key. The cue table must exist
+        // too: with foreign keys on, SQLite checks the parent tables at CREATE TABLE.
+        auto players = Sqlite_repository<Player>::create(*opened);
+        EXPECT_TRUE(players.has_value());
+        if (players.has_value()) {
+            Player player = a_player();
+            player.id = Id{7};
+            auto saved_player = (*players)->save(player);
+            EXPECT_TRUE(saved_player.has_value());
+        }
+        auto cues_created = Sqlite_repository<Cue>::create(*opened);
+        EXPECT_TRUE(cues_created.has_value());
+        auto created = Sqlite_repository<Session>::create(*opened);
+        EXPECT_TRUE(created.has_value());
+        if (!created.has_value()) return nullptr;
+        return *created;
+    }
+};
+
+using SessionRepositoryTypes = ::testing::Types<Memory_session_maker, Sqlite_session_maker>;
+
+// The same contract on Session: every member type stored, read and queried the same way.
+template <typename RepositoryMaker>
+class SessionContract : public ::testing::Test {};
+
+TYPED_TEST_SUITE(SessionContract, SessionRepositoryTypes);
+
+TYPED_TEST(SessionContract, TheSameSessionRowsAndQueriesReturnTheSameIdsOnBothRepositories) {
+    Temp_dir dir{"contract_session"};
+    auto repo = TypeParam::make(dir.path("repo.db"));
+    ASSERT_NE(repo, nullptr);
+    const std::vector<Session> rows = sessions_for_queries();
+    for (const auto& session : rows) {
+        const auto saved = repo->save(session);
+        EXPECT_TRUE(saved.has_value());
+    }
+
+    for (const auto* query : {R"({"filter":["ended","=",null]})",
+                              R"({"filter":["ended","<>",null]})",
+                              R"({"filter":["finished","=",true]})",
+                              R"({"filter":["started",">=","2026-12-21T00:00:00Z"]})",
+                              R"({"filter":["note","contains","x"]})",
+                              R"({"filter":["score","<>",0.5]})",
+                              R"({"sort":[{"selector":"ended"}]})"}) {
+        auto options = parse_load_options<Session>(query);
+        ASSERT_TRUE(options.has_value()) << query;
+        const auto expected = apply<Session>(rows, options.value());
+        ASSERT_TRUE(expected.has_value()) << query;
+        const auto result = repo->load(options.value());
+        ASSERT_TRUE(result.has_value()) << query;
+        std::vector<std::int64_t> expected_ids;
+        for (const auto& session : expected->rows) {
+            expected_ids.push_back(session.id.value);
+        }
+        std::vector<std::int64_t> ids;
+        for (const auto& session : result->rows) {
+            ids.push_back(session.id.value);
+        }
+        EXPECT_EQ(ids, expected_ids) << query;
+    }
 }
 
 }  // namespace

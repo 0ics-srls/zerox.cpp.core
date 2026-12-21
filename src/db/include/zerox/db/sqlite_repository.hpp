@@ -71,17 +71,15 @@ consteval bool schema_names_are_members() {
 template <class T, std::size_t I>
 using member_t = std::remove_cvref_t<decltype(boost::pfr::get<I>(std::declval<T&>()))>;
 
-// The column type of a member, from its type: double REAL, Id INTEGER, string TEXT, enum TEXT.
+// The column type of a member, from the table: the member's storage.
 template <class M>
 consteval std::string_view column_type() {
-    if constexpr (std::is_same_v<M, double>) {
-        return "REAL";
-    } else if constexpr (std::is_same_v<M, zerox::core::Id>) {
+    if constexpr (zerox::core::Field_type<M>::storage == zerox::core::Storage::integer) {
         return "INTEGER";
-    } else if constexpr (std::is_same_v<M, std::string> || std::is_enum_v<M>) {
-        return "TEXT";
+    } else if constexpr (zerox::core::Field_type<M>::storage == zerox::core::Storage::real) {
+        return "REAL";
     } else {
-        static_assert(always_false<M>, "unsupported member type");
+        return "TEXT";
     }
 }
 
@@ -96,60 +94,54 @@ private:
     std::string_view m_column;
 };
 
-// Binds member I of the row at a parameter. Texts are bound without a copy: the row and the enum's
-// declared name (magic_enum, static storage) outlive the statement's execution.
-template <class T, std::size_t I>
-void bind_member(SQLite::Statement& statement, int parameter, const T& row) {
-    using M = member_t<T, I>;
-    const auto& value = boost::pfr::get<I>(row);
-    if constexpr (std::is_same_v<M, zerox::core::Id>) {
-        statement.bind(parameter, static_cast<std::int64_t>(value.value));
-    } else if constexpr (std::is_same_v<M, double>) {
-        statement.bind(parameter, value);
-    } else if constexpr (std::is_same_v<M, std::string>) {
-        statement.bindNoCopy(parameter, value);
-    } else if constexpr (std::is_enum_v<M>) {
-        // The declared names, made once per enum type and kept for the whole program.
-        static const auto names = [] {
-            std::array<std::string, magic_enum::enum_count<M>()> made;
-            for (std::size_t i = 0; i < made.size(); ++i) made.at(i) = magic_enum::enum_names<M>().at(i);
-            return made;
-        }();
-        const auto index = magic_enum::enum_index(value);
-        if (!index.has_value()) {
-            throw std::invalid_argument(std::format("{} is not a declared value", boost::pfr::names_as_array<T>()[I]));
-        }
-        statement.bindNoCopy(parameter, names.at(*index));
-    } else {
-        static_assert(always_false<M>, "unsupported member type");
-    }
+// Binds one stored value at a parameter: monostate as SQL NULL (a blob bound from a null pointer),
+// everything else by bind's overload — text with a copy, because the stored Value is a temporary on
+// the save path and does not outlive the statement's execution.
+inline void bind_stored(SQLite::Statement& statement, int parameter, const zerox::core::Value& value) {
+    std::visit(
+        [&]<class V>(const V& v) {
+            using Member = std::remove_cvref_t<V>;
+            if constexpr (std::is_same_v<Member, std::monostate>) {
+                statement.bind(parameter, nullptr, 0);
+            } else {
+                statement.bind(parameter, v);
+            }
+        },
+        value);
 }
 
-// Reads column I of the current result row into member I.
+// Binds member I of the row at a parameter, through the table: the member's stored form.
+template <class T, std::size_t I>
+void bind_member(SQLite::Statement& statement, int parameter, const T& row) {
+    bind_stored(statement, parameter,
+                zerox::core::Field_type<member_t<T, I>>::stored(boost::pfr::get<I>(row)));
+}
+
+// Reads column I of the current result row into member I, through the table: the column as a stored
+// value (NULL as monostate), then the member's from_stored. A refusal names the column.
 template <class T, std::size_t I>
 void read_member(const SQLite::Statement& statement, T& row) {
     using M = member_t<T, I>;
     auto& value = boost::pfr::get<I>(row);
     const SQLite::Column column = statement.getColumn(static_cast<int>(I));
-    if constexpr (std::is_same_v<M, zerox::core::Id>) {
-        value.value = column.getInt64();
-    } else if constexpr (std::is_same_v<M, double>) {
-        value = column.getDouble();
-    } else if constexpr (std::is_same_v<M, std::string>) {
-        const char* const text = column.getText();
-        value.assign(text, static_cast<std::size_t>(column.getBytes()));
-    } else if constexpr (std::is_enum_v<M>) {
-        const char* const text = column.getText();
-        const std::string_view name{text, static_cast<std::size_t>(column.getBytes())};
-        const auto cast = magic_enum::enum_cast<M>(name);
-        if (!cast.has_value()) {
-            throw Unreadable_column(boost::pfr::names_as_array<T>()[I],
-                                    std::format("unknown enum value \"{}\"", name));
-        }
-        value = *cast;
+    zerox::core::Value stored;
+    if (column.isNull()) {
+        stored = zerox::core::Value{std::monostate{}};
+    } else if constexpr (zerox::core::Field_type<M>::storage == zerox::core::Storage::integer) {
+        stored = zerox::core::Value{column.getInt64()};
+    } else if constexpr (zerox::core::Field_type<M>::storage == zerox::core::Storage::real) {
+        stored = zerox::core::Value{column.getDouble()};
     } else {
-        static_assert(always_false<M>, "unsupported member type");
+        const char* const text = column.getText();
+        stored = zerox::core::Value{
+            std::string{text, static_cast<std::size_t>(column.getBytes())}};
     }
+    const std::string_view name = boost::pfr::names_as_array<T>()[I];
+    auto read = zerox::core::Field_type<M>::from_stored(name, stored);
+    if (!read.has_value()) {
+        throw Unreadable_column(name, read.error().detail);
+    }
+    value = std::move(*read);
 }
 
 // Resets a cached statement when the call that uses it ends, however it ends: it holds no read
@@ -324,14 +316,18 @@ private:
         return db;
     }
 
-    // The member's column as it is declared: "<name>" <type> NOT NULL, the id as the primary key.
+    // The member's column as it is declared: "<name>" <type> NOT NULL on every member the table says
+    // is not nullable, the id as the primary key.
     template <std::size_t I>
     static std::string column_definition() {
         const std::string_view name = boost::pfr::names_as_array<T>()[I];
         if constexpr (I == 0) {
             return std::format("\"{}\" INTEGER PRIMARY KEY", name);
         } else {
-            return std::format("\"{}\" {} NOT NULL", name, detail::column_type<detail::member_t<T, I>>());
+            using M = detail::member_t<T, I>;
+            constexpr bool not_null = !zerox::core::Field_type<M>::nullable;
+            return std::format("\"{}\" {}{}", name, detail::column_type<M>(),
+                               not_null ? " NOT NULL" : "");
         }
     }
 
@@ -418,7 +414,7 @@ private:
             const bool not_null = columns.getColumn(static_cast<int>(not_null_column)).getInt() != 0;
             found += (index == 0 ? "" : ", ") + name;
             same = same && index < member_count && name == names.at(index) && type == expected_type(index) &&
-                   primary == (index == 0) && not_null == (index != 0);
+                   primary == (index == 0) && not_null == expected_not_null(index);
             ++index;
         }
         if (!same || index != member_count) {
@@ -486,15 +482,26 @@ private:
         }
     }
 
-    // The declared column types, in member order, made at compile time.
+    // The declared column types and NOT NULL flags, in member order, made at compile time: the id is
+    // never NOT NULL here (it is the primary key), every other member as the table says.
     template <std::size_t... I>
     static consteval std::array<std::string_view, member_count> column_types(std::index_sequence<I...> /*members*/) {
         return {detail::column_type<detail::member_t<T, I>>()...};
     }
 
+    template <std::size_t... I>
+    static consteval std::array<bool, member_count> not_nulls(std::index_sequence<I...> /*members*/) {
+        return {((I == 0) ? false : !zerox::core::Field_type<detail::member_t<T, I>>::nullable)...};
+    }
+
     static std::string_view expected_type(std::size_t index) {
         static constexpr auto types = column_types(std::make_index_sequence<member_count>{});
         return types.at(index);
+    }
+
+    static bool expected_not_null(std::size_t index) {
+        static constexpr auto flags = not_nulls(std::make_index_sequence<member_count>{});
+        return flags.at(index);
     }
 
     static std::string column_list() {
@@ -540,6 +547,16 @@ private:
                                      std::vector<zerox::core::Value>& values) {
         const std::string quoted =
             std::format("\"{}\"", boost::pfr::names_as_array<T>()[condition.member]);
+        // A monostate value is the member's own null: SQL's IS NULL / IS NOT NULL, no parameter.
+        if (std::holds_alternative<std::monostate>(condition.value)) {
+            if (condition.op == zerox::core::Operator::equal) {
+                return std::format("{} IS NULL", quoted);
+            }
+            if (condition.op == zerox::core::Operator::not_equal) {
+                return std::format("{} IS NOT NULL", quoted);
+            }
+            return "0";  // unreachable: parse refuses null with any other operator
+        }
         switch (condition.op) {
             case zerox::core::Operator::equal:
                 values.push_back(condition.value);
@@ -605,25 +622,10 @@ private:
         return order;
     }
 
-    // Binds the query's values in parameter order: monostate as NULL, int64 as integer, double as
-    // real, string as text.
+    // Binds the query's values in parameter order, one bind_stored each.
     static void bind_values(SQLite::Statement& statement, const std::vector<zerox::core::Value>& values) {
         for (std::size_t i = 0; i < values.size(); ++i) {
-            const zerox::core::Value& value = values.at(i);
-            std::visit(
-                [&]<class V>(const V& v) {
-                    using Member = std::remove_cvref_t<V>;
-                    if constexpr (std::is_same_v<Member, std::monostate>) {
-                        // SQLite binds SQL NULL when a blob is bound from a null pointer.
-                        statement.bind(static_cast<int>(i + 1), nullptr, 0);
-                    } else if constexpr (std::is_same_v<Member, std::string>) {
-                        statement.bindNoCopy(static_cast<int>(i + 1), v);
-                    } else {
-                        // int64 as integer, double as real: bind picks the overload.
-                        statement.bind(static_cast<int>(i + 1), v);
-                    }
-                },
-                value);
+            detail::bind_stored(statement, static_cast<int>(i + 1), values.at(i));
         }
     }
 

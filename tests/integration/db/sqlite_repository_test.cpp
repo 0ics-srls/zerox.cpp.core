@@ -2,6 +2,7 @@
 
 #include <SQLiteCpp/Statement.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -13,6 +14,7 @@
 #include <zerox/core/error.hpp>
 #include <zerox/core/id.hpp>
 #include <zerox/core/load_options.hpp>
+#include <zerox/core/utc_time.hpp>
 #include <zerox/testing/sample_schemas.hpp>
 #include <zerox/db/sqlite_db.hpp>
 #include <zerox/db/sqlite_repository.hpp>
@@ -28,12 +30,14 @@ using zerox::core::Id;
 using zerox::core::Load_options;
 using zerox::testing::Player;
 using zerox::testing::Current_player;
+using zerox::testing::Session;
 using zerox::testing::Tip_shape;
 using zerox::testing::current_player_id;
 using zerox::db::Sqlite_db;
 using zerox::db::Sqlite_repository;
 using zerox::testing::a_cue;
 using zerox::testing::a_player;
+using zerox::testing::a_session;
 using zerox::testing::open_db;
 using zerox::testing::Temp_dir;
 // A player row for the cue's foreign key: the cue's player must exist.
@@ -42,6 +46,15 @@ Id seed_player(const std::shared_ptr<Sqlite_db>& db) {
     EXPECT_TRUE(created.has_value());
     if (!created.has_value()) return Id{0};
     auto saved = (*created)->save(a_player());
+    EXPECT_TRUE(saved.has_value());
+    return saved.has_value() ? *saved : Id{0};
+}
+// A cue of the seeded player: the session's cue foreign key needs it when the session holds one.
+Id seed_cue(const std::shared_ptr<Sqlite_db>& db, Id player) {
+    auto cues_created = Sqlite_repository<Cue>::create(db);
+    EXPECT_TRUE(cues_created.has_value());
+    if (!cues_created.has_value()) return Id{0};
+    auto saved = (*cues_created)->save(a_cue(player));
     EXPECT_TRUE(saved.has_value());
     return saved.has_value() ? *saved : Id{0};
 }
@@ -300,6 +313,109 @@ TEST(SqliteRepositoryTest, PlayerAndCurrentPlayerRoundTrip) {
     ASSERT_TRUE(got_current_player->has_value());
     EXPECT_EQ((*got_current_player)->player.value, saved_player->value);
     EXPECT_EQ((*got_current_player)->cue.value, saved_cue->value);
+}
+
+TEST(SqliteRepositoryTest, SessionWithEveryMemberSetRoundTrips) {
+    Temp_dir dir{"repo_session_full"};
+    auto db = open_db(dir.path("repo.db"));
+    ASSERT_NE(db, nullptr);
+    const Id player = seed_player(db);
+    const Id cue = seed_cue(db, player);
+    auto created = Sqlite_repository<Session>::create(db);
+    ASSERT_TRUE(created.has_value()) << (created.has_value() ? "" : created.error().detail);
+    auto repo = *created;
+
+    Session session = a_session(player);
+    session.cue = cue;
+    session.shots = 42;
+    session.finished = true;
+    session.started = zerox::core::Utc_time{std::chrono::microseconds{1797811200000000 + 1800000000}};
+    session.ended = zerox::core::Utc_time{std::chrono::microseconds{1797811200000000 + 2700000000}};
+    session.score = 0.25;
+    session.note = "nota";
+    session.tip = Tip_shape::nickel;
+    const auto saved = repo->save(session);
+    ASSERT_TRUE(saved.has_value());
+
+    auto found = repo->load(*saved);
+    ASSERT_TRUE(found.has_value());
+    ASSERT_TRUE(found->has_value());
+    const Session& got = **found;
+    EXPECT_EQ(got.id.value, saved->value);
+    EXPECT_EQ(got.player.value, player.value);
+    EXPECT_EQ(got.cue, cue);
+    EXPECT_EQ(got.shots, 42);
+    EXPECT_EQ(got.finished, true);
+    EXPECT_EQ(got.started, session.started);
+    EXPECT_EQ(got.ended, session.ended);
+    EXPECT_EQ(got.score, 0.25);
+    EXPECT_EQ(got.note, "nota");
+    EXPECT_EQ(got.tip, Tip_shape::nickel);
+}
+
+TEST(SqliteRepositoryTest, SessionWithEveryOptionalEmptyRoundTrips) {
+    Temp_dir dir{"repo_session_empty"};
+    auto db = open_db(dir.path("repo.db"));
+    ASSERT_NE(db, nullptr);
+    const Id player = seed_player(db);
+    seed_cue(db, player);
+    auto created = Sqlite_repository<Session>::create(db);
+    ASSERT_TRUE(created.has_value()) << (created.has_value() ? "" : created.error().detail);
+    auto repo = *created;
+
+    Session session = a_session(player);  // every optional empty, the standard row
+    const auto saved = repo->save(session);
+    ASSERT_TRUE(saved.has_value());
+
+    auto found = repo->load(*saved);
+    ASSERT_TRUE(found.has_value());
+    ASSERT_TRUE(found->has_value());
+    const Session& got = **found;
+    EXPECT_FALSE(got.cue.has_value());
+    EXPECT_FALSE(got.ended.has_value());
+    EXPECT_FALSE(got.score.has_value());
+    EXPECT_FALSE(got.note.has_value());
+    EXPECT_FALSE(got.tip.has_value());
+    EXPECT_EQ(got.shots, 0);
+    EXPECT_EQ(got.finished, false);
+}
+
+TEST(SqliteRepositoryTest, UnreadableBoolAndEnumTextReadAsStorageErrorNamingTheColumn) {
+    Temp_dir dir{"repo_session_bad_values"};
+    auto db = open_db(dir.path("repo.db"));
+    ASSERT_NE(db, nullptr);
+    const Id player = seed_player(db);
+    seed_cue(db, player);
+    auto created = Sqlite_repository<Session>::create(db);
+    ASSERT_TRUE(created.has_value()) << (created.has_value() ? "" : created.error().detail);
+    auto repo = *created;
+
+    const auto saved = repo->save(a_session(player));
+    ASSERT_TRUE(saved.has_value());
+
+    db->locked([&](SQLite::Database& database) {
+        SQLite::Statement update(database, "UPDATE Session SET finished = ?1 WHERE id = ?2");
+        update.bind(1, static_cast<std::int64_t>(2));
+        update.bind(2, saved->value);
+        EXPECT_EQ(update.exec(), 1);
+    });
+    auto found = repo->load(*saved);
+    ASSERT_FALSE(found.has_value());
+    EXPECT_EQ(found.error().code, Error_code::storage);
+    EXPECT_EQ(found.error().field, "finished");
+
+    db->locked([&](SQLite::Database& database) {
+        // The bool is read before the tip: put it back to a valid value so the tip is the refusal.
+        SQLite::Statement update(database, "UPDATE Session SET finished = ?1, tip = ?2 WHERE id = ?3");
+        update.bind(1, static_cast<std::int64_t>(1));
+        update.bind(2, "spercuno");
+        update.bind(3, saved->value);
+        EXPECT_EQ(update.exec(), 1);
+    });
+    auto bad_tip = repo->load(*saved);
+    ASSERT_FALSE(bad_tip.has_value());
+    EXPECT_EQ(bad_tip.error().code, Error_code::storage);
+    EXPECT_EQ(bad_tip.error().field, "tip");
 }
 
 }  // namespace

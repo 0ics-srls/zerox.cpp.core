@@ -2,6 +2,9 @@
 
 // Valid sample rows from standard(); the test overrides the one value it cares about on the returned row.
 
+#include <chrono>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,6 +34,33 @@ inline Session a_session(Id player) {
     auto session = zerox::core::Describe<Session>::standard();
     session.player = player;
     return session;
+}
+
+// The four sessions the query tests compare against: ids 1-4 of player 7, over one day
+// (2026-12-21T00:00:00Z, one hour per id): finished on 1 and 3, ended empty on 2 and 4, score
+// empty on 2, notes "mix" and "fix" on 1 and 3.
+[[nodiscard]] inline std::vector<Session> sessions_for_queries() {
+    constexpr std::int64_t day = 1797811200000000;
+    constexpr std::int64_t hour = 3600000000;
+    const auto at = [](std::int64_t micros) {
+        return zerox::core::Utc_time{std::chrono::microseconds{micros}};
+    };
+    const auto row = [&](Id id, bool finished, std::int64_t started,
+                         std::optional<zerox::core::Utc_time> ended, std::optional<double> score,
+                         std::optional<std::string> note) {
+        Session session = a_session(Id{7});
+        session.id = id;
+        session.finished = finished;
+        session.started = at(started);
+        session.ended = ended;
+        session.score = score;
+        session.note = note;
+        return session;
+    };
+    return {row(Id{1}, true, day, at(day + hour), 0.3, std::string{"mix"}),
+            row(Id{2}, false, day + hour, std::nullopt, std::nullopt, std::nullopt),
+            row(Id{3}, true, day + 2 * hour, at(day + 2 * hour), 0.7, std::string{"fix"}),
+            row(Id{4}, false, day + 3 * hour, std::nullopt, 0.5, std::nullopt)};
 }
 
 // The five cues the query tests compare against: ids 1-5 of player 7, with varied names, masses and

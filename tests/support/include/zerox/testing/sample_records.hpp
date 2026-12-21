@@ -49,8 +49,8 @@ struct Session {
     zerox::core::Id id;
     zerox::core::Id player;
     std::optional<zerox::core::Id> cue;
-    std::int64_t shots;
-    bool finished;
+    std::int64_t shots = 0;
+    bool finished = false;
     zerox::core::Utc_time started;
     std::optional<zerox::core::Utc_time> ended;
     std::optional<double> score;

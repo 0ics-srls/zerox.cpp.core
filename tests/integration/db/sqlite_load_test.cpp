@@ -29,6 +29,7 @@ using zerox::core::Id;
 using zerox::core::Load_options;
 using zerox::core::Operator;
 using zerox::testing::Player;
+using zerox::testing::Session;
 using zerox::testing::Tip_shape;
 using zerox::core::apply;
 using zerox::core::parse_load_options;
@@ -36,6 +37,7 @@ using zerox::db::Sqlite_db;
 using zerox::db::Sqlite_repository;
 using zerox::testing::a_cue;
 using zerox::testing::cues_for_queries;
+using zerox::testing::sessions_for_queries;
 using zerox::testing::open_db;
 using zerox::testing::Temp_dir;
 
@@ -279,6 +281,105 @@ TEST(SqliteLoadTest, MemberIndexOutOfRangeIsInvalidAndRunsNoSql) {
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().code, Error_code::invalid);
     EXPECT_EQ(db_ids(repo, "{}"), (std::vector<std::int64_t>{1, 2, 3, 4, 5}));
+}
+
+std::shared_ptr<Sqlite_repository<Session>> session_saved_repo(Temp_dir& dir,
+                                                               const std::vector<Session>& rows) {
+    auto db = open_db(dir.path("load_session.db"));
+    if (db == nullptr) {
+        return nullptr;
+    }
+    // The rows' player must exist: the session table's foreign key. The cue table must exist too:
+    // with foreign keys on, SQLite checks the parent tables at CREATE TABLE.
+    auto players = Sqlite_repository<Player>::create(db);
+    EXPECT_TRUE(players.has_value());
+    if (players.has_value()) {
+        Player player = zerox::testing::a_player();
+        player.id = Id{7};
+        auto saved_player = (*players)->save(player);
+        EXPECT_TRUE(saved_player.has_value());
+    }
+    auto cues_created = Sqlite_repository<Cue>::create(db);
+    EXPECT_TRUE(cues_created.has_value());
+    auto created = Sqlite_repository<Session>::create(db);
+    EXPECT_TRUE(created.has_value());
+    if (!created.has_value()) {
+        return nullptr;
+    }
+    const std::shared_ptr<Sqlite_repository<Session>> repo = *created;
+    for (const auto& session : rows) {
+        auto saved = repo->save(session);
+        EXPECT_TRUE(saved.has_value());
+    }
+    return repo;
+}
+
+std::vector<std::int64_t> session_ids_of(const std::vector<Session>& rows) {
+    std::vector<std::int64_t> ids;
+    for (const auto& session : rows) {
+        ids.push_back(session.id.value);
+    }
+    return ids;
+}
+
+std::vector<std::int64_t> session_db_ids(const std::shared_ptr<Sqlite_repository<Session>>& repo,
+                                         std::string_view query) {
+    auto options = parse_load_options<Session>(query);
+    EXPECT_TRUE(options.has_value()) << query;
+    if (!options.has_value()) {
+        return {};
+    }
+    auto result = repo->load(*options);
+    EXPECT_TRUE(result.has_value()) << query;
+    if (!result.has_value()) {
+        return {};
+    }
+    return session_ids_of(result->rows);
+}
+
+std::vector<std::int64_t> session_expected_ids(const std::vector<Session>& rows,
+                                               std::string_view query) {
+    auto options = parse_load_options<Session>(query);
+    EXPECT_TRUE(options.has_value()) << query;
+    if (!options.has_value()) {
+        return {};
+    }
+    auto result = apply<Session>(rows, *options);
+    EXPECT_TRUE(result.has_value()) << query;
+    if (!result.has_value()) {
+        return {};
+    }
+    return session_ids_of(result->rows);
+}
+
+TEST(SqliteLoadTest, SessionLoadMatchesApplyForNullsBooleansInstantsAndText) {
+    Temp_dir dir{"load_session_types"};
+    const auto rows = sessions_for_queries();
+    auto repo = session_saved_repo(dir, rows);
+    ASSERT_NE(repo, nullptr);
+
+    for (const auto* filter : {R"({"filter":["ended","=",null]})",
+                               R"({"filter":["ended","<>",null]})",
+                               R"({"filter":["finished","=",true]})",
+                               R"({"filter":["started",">=","2026-12-21T00:00:00Z"]})",
+                               R"({"filter":["note","contains","x"]})"}) {
+        EXPECT_EQ(session_db_ids(repo, filter), session_expected_ids(rows, filter)) << filter;
+    }
+    EXPECT_EQ(session_db_ids(repo, R"({"filter":["ended","=",null]})"),
+              (std::vector<std::int64_t>{2, 4}));
+    EXPECT_EQ(session_db_ids(repo, R"({"filter":["finished","=",true]})"),
+              (std::vector<std::int64_t>{1, 3}));
+}
+
+TEST(SqliteLoadTest, SessionSortByEndedPutsNullsFirst) {
+    Temp_dir dir{"load_session_sort"};
+    const auto rows = sessions_for_queries();
+    auto repo = session_saved_repo(dir, rows);
+    ASSERT_NE(repo, nullptr);
+
+    const std::string query = R"({"sort":[{"selector":"ended"}]})";
+    EXPECT_EQ(session_db_ids(repo, query), session_expected_ids(rows, query));
+    EXPECT_EQ(session_db_ids(repo, query), (std::vector<std::int64_t>{2, 4, 1, 3}));
 }
 
 }  // namespace

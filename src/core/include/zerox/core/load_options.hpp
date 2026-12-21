@@ -291,7 +291,9 @@ bool condition_is_valid(const Condition& condition) {
     if (!value_matches_member<Member>(condition.value)) {
         return false;
     }
-    return !is_text_operator(condition.op) || std::is_same_v<Member, std::string>;
+    // A text operator needs the member's text storage, and not an enum's name.
+    return !is_text_operator(condition.op) ||
+           (Field_type<Member>::storage == Storage::text && !std::is_enum_v<Member>);
 }
 
 template <class T, std::size_t... Is>

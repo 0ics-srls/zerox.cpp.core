@@ -2,7 +2,7 @@
 
 [FOCUS]
 @plan::tasks/03-field-types/plan.md{©User 2026-12-21 «quello va finito»: int64, bool, Utc_time, optional in one Field_type table; store, query, C door}
-@progress::b01✓{la tabella+Value+compare_stored; Session sample}+b02✓{query legge via Field_type; catene per-tipo via}→b03 repository, b04 C door; regression 215✓
+@progress::b01✓{la tabella+Value+compare_stored; Session sample}+b02✓{query legge via Field_type; catene per-tipo via}+b03✓{repository: colonne/bind/read/condition via Field_type; IS NULL/IS NOT NULL; catene per-tipo via}→b04 C door; regression 225✓
 @state::GROWING_WITH_SIMBI{no release, no tag until SimBi is done; only what SimBi finds missing is added, when SimBi needs it}
 @branch::simbi-develop{©User 2026-12-21: while SimBi is built, what the library lacks lands here, no releases; at SimBi's end simbi-develop→main→PR main→production, one release}
 

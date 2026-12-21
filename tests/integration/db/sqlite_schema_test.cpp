@@ -27,11 +27,13 @@ using zerox::core::Id;
 using zerox::core::Load_options;
 using zerox::testing::Player;
 using zerox::testing::Current_player;
+using zerox::testing::Session;
 using zerox::testing::current_player_id;
 using zerox::db::Sqlite_db;
 using zerox::db::Sqlite_repository;
 using zerox::testing::a_cue;
 using zerox::testing::a_player;
+using zerox::testing::a_session;
 using zerox::testing::open_db;
 using zerox::testing::Temp_dir;
 
@@ -84,6 +86,7 @@ std::vector<Index> indexes(Sqlite_db& db, const std::string& table) {
 
 struct Column {
     std::string name;
+    std::string type;
     int notnull = 0;
 };
 
@@ -92,7 +95,8 @@ std::vector<Column> table_info(Sqlite_db& db, const std::string& table) {
     db.locked([&](SQLite::Database& database) {
         SQLite::Statement pragma(database, "PRAGMA table_info(\"" + table + "\")");
         while (pragma.executeStep()) {
-            columns.push_back({pragma.getColumn(1).getString(), pragma.getColumn(3).getInt()});
+            columns.push_back({pragma.getColumn(1).getString(), pragma.getColumn(2).getString(),
+                               pragma.getColumn(3).getInt()});
         }
     });
     return columns;
@@ -395,6 +399,74 @@ TEST(SqliteSchemaTest, RemovingTheCueOfTheCurrentPlayerIsAConflictNamingCurrentP
     EXPECT_EQ(removed.error().code, Error_code::conflict);
     EXPECT_EQ(removed.error().field, "id");
     EXPECT_NE(removed.error().detail.find("Current_player.cue"), std::string::npos);
+}
+
+TEST(SqliteSchemaTest, SessionTableDeclaresItsColumnTypesAndNotNullOnlyOnNonOptionals) {
+    Temp_dir dir{"schema_session_columns"};
+    auto db = open_db(dir.path("schema.db"));
+    ASSERT_NE(db, nullptr);
+    // The Session table's foreign keys need their parent tables to exist.
+    ASSERT_TRUE(create_players(db) != nullptr);
+    ASSERT_TRUE(Sqlite_repository<Cue>::create(db).has_value());
+    ASSERT_TRUE(Sqlite_repository<Session>::create(db).has_value());
+
+    const auto columns = table_info(*db, "Session");
+    ASSERT_EQ(columns.size(), 10u);
+    const std::pair<std::string_view, std::pair<std::string_view, int>> expected[]{
+        {"id", {"INTEGER", 0}},         {"player", {"INTEGER", 1}},
+        {"cue", {"INTEGER", 0}},        {"shots", {"INTEGER", 1}},
+        {"finished", {"INTEGER", 1}},   {"started", {"INTEGER", 1}},
+        {"ended", {"INTEGER", 0}},      {"score", {"REAL", 0}},
+        {"note", {"TEXT", 0}},          {"tip", {"TEXT", 0}},
+    };
+    for (std::size_t i = 0; i < 10; ++i) {
+        EXPECT_EQ(columns[i].name, expected[i].first) << columns[i].name;
+        EXPECT_EQ(columns[i].type, expected[i].second.first) << columns[i].name;
+        EXPECT_EQ(columns[i].notnull, expected[i].second.second) << columns[i].name;
+    }
+}
+
+TEST(SqliteSchemaTest, ASessionTableWithEndedNotNullIsRefusedNamingTheTable) {
+    Temp_dir dir{"schema_session_ended_not_null"};
+    auto db = open_db(dir.path("schema.db"));
+    ASSERT_NE(db, nullptr);
+    db->locked([&](SQLite::Database& database) {
+        database.exec("CREATE TABLE Session (id INTEGER PRIMARY KEY, player INTEGER NOT NULL, "
+                      "cue INTEGER, shots INTEGER NOT NULL, finished INTEGER NOT NULL, "
+                      "started INTEGER NOT NULL, ended INTEGER NOT NULL, score REAL, note TEXT, tip TEXT)");
+    });
+
+    auto created = Sqlite_repository<Session>::create(db);
+    ASSERT_FALSE(created.has_value());
+    EXPECT_EQ(created.error().code, Error_code::storage);
+    EXPECT_NE(created.error().detail.find("Session"), std::string::npos);
+}
+
+TEST(SqliteSchemaTest, ASessionWithAnEmptyCueSavesAndOneWithAnUnknownCueIsInvalidNamingCue) {
+    Temp_dir dir{"schema_session_cue_fk"};
+    auto db = open_db(dir.path("schema.db"));
+    ASSERT_NE(db, nullptr);
+    auto players = create_players(db);
+    ASSERT_NE(players, nullptr);
+    // The Session table's cue foreign key needs the Cue table to exist.
+    ASSERT_TRUE(Sqlite_repository<Cue>::create(db).has_value());
+    auto sessions_created = Sqlite_repository<Session>::create(db);
+    ASSERT_TRUE(sessions_created.has_value());
+    auto sessions = *sessions_created;
+
+    // The standard session's player is 1 and its cue is empty: no parent to find.
+    Player player = a_player();
+    player.id = Id{1};
+    ASSERT_TRUE(players->save(player).has_value());
+    auto saved = sessions->save(a_session(Id{1}));
+    ASSERT_TRUE(saved.has_value()) << (saved.has_value() ? "" : saved.error().detail);
+
+    Session with_unknown_cue = a_session(Id{1});
+    with_unknown_cue.cue = Id{999};
+    auto refused = sessions->save(with_unknown_cue);
+    ASSERT_FALSE(refused.has_value());
+    EXPECT_EQ(refused.error().code, Error_code::invalid);
+    EXPECT_EQ(refused.error().field, "cue");
 }
 
 }  // namespace
