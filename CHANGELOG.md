@@ -8,6 +8,27 @@ change the public API.
 The version has one source, `project(zerox_cpp_core VERSION …)` in `CMakeLists.txt`; the code reads it from
 `zerox/core/version.hpp`, and each release is the git tag `v<version>`.
 
+## [0.2.0] — 2026-12-21
+
+Linux: the library builds and passes its whole suite on Linux as on macOS, and no system header is left in it.
+
+### Added
+- Linux support: clang 23 with libstdc++ 14. `tools/linux/Dockerfile` and `tools/linux/run.sh` give the toolchain in
+  Docker; CI runs the suite and its AddressSanitizer run on macOS and on Linux.
+- `zerox::testing::run_program(program, arguments, extra_environment)` → `Program_result{exit_code, out, err}`: runs
+  a program without a shell (Boost.Process), for a consumer's command-line tests.
+- PlatformFolders 4.3.0: the data folder of each system.
+
+### Changed
+- One Boost, 1.93.0, fetched once (PFR, Asio, DLL, Process, Nowide), instead of Boost.PFR 1.88 and standalone
+  Asio 1.40.
+- **Breaking:** `zerox::app::Job_runner` takes a `boost::asio::any_io_executor`; include `<boost/asio.hpp>`. Link
+  `Boost::pfr` where `boost_pfr` was linked.
+- `process_sources` reads the executable's path with `boost::dll::program_location`, the environment with
+  `boost::process::v2::environment::current()`, and puts the data folder at `sago::getDataHome()/<process>`
+  (macOS `~/Library/Application Support`, Linux `$XDG_DATA_HOME` or `~/.local/share`).
+- SQLite: the system's on Apple, the one SQLiteCpp bundles elsewhere.
+
 ## [0.1.0] — 2026-12-21
 
 The first release: the generic C++23 nucleus taken out of the app it was built in, with its tests.
@@ -33,4 +54,5 @@ The first release: the generic C++23 nucleus taken out of the app it was built i
 - Namespaced targets `zerox::core`, `zerox::db`, `zerox::domain`, `zerox::app`, `zerox::facade`,
   `zerox::testing`; C++23 as a usage requirement; the option `ZEROX_CPP_CORE_TESTS`.
 
+[0.2.0]: https://github.com/0ics-srls/zerox.cpp.core/releases/tag/v0.2.0
 [0.1.0]: https://github.com/0ics-srls/zerox.cpp.core/releases/tag/v0.1.0

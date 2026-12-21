@@ -19,7 +19,8 @@ ReadsInPages{Load_options DevExtreme shape, max_page_size 1000, values always bo
 SeedOnce{Seeder<T...>+PRAGMA user_version}
 SettingsLayers{defaults<file<environment<arguments; prefixes from app_name; host passes its arguments}
 TimeInjected{IClock; only System_clock reads std clocks}
-JobsOnAsio{Job_runner: stop_token, Progress, expected result}
+JobsOnAsio{Job_runner on boost::asio::any_io_executor: stop_token, Progress, expected result}
+ProcessThroughLibraries{Boost.DLL+Boost.Process+PlatformFolders; ¬system headers ¬platform #if}
 
 [RULES]
 !NoAppName{nothing of an app in the library}←©User 2026-12-21
