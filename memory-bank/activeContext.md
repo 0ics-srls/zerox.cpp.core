@@ -1,7 +1,7 @@
 §MBEL:5.0
 
 [FOCUS]
-@state::RELEASING{v0.2.0: Linux; plan tasks/02-linux/plan.md 5/5✓, details in progress.md}
+@state::GROWING_WITH_SIMBI{no release, no tag until SimBi is done; only what SimBi finds missing is added, when SimBi needs it}
 @branch::simbi-develop{©User 2026-12-21: while SimBi is built, what the library lacks lands here, no releases; at SimBi's end simbi-develop→main→PR main→production, one release}
 
 [DECISIONS]
@@ -14,4 +14,3 @@
 [NEXT]
 ?Windows{clang GNU driver+MSVC STL/SDK on the owner VM; Boost.Nowide for UTF-8 paths (spdlog file sink, SQLite path); no TSan there}
 ?iOS{preset+build; config file in the read-only bundle; Boost.Process environment on iOS to check}
-?FieldTypes{int, bool, optional, UTC instant: one table of field types}
