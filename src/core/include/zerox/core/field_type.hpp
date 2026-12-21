@@ -263,6 +263,61 @@ struct Field_type<Utc_time> {
     }
 };
 
+// A duration is held as its count, in the unit its type declares: an integral count is SQLite's
+// INTEGER, a floating one its REAL.
+template <class Rep, class Period>
+    requires(std::is_arithmetic_v<Rep> && !std::is_same_v<Rep, bool>)
+struct Field_type<std::chrono::duration<Rep, Period>> {
+    static constexpr Storage storage = std::is_floating_point_v<Rep> ? Storage::real : Storage::integer;
+    static constexpr bool nullable = false;
+    static constexpr bool json_is_string = false;
+    [[nodiscard]] static Value stored(const std::chrono::duration<Rep, Period>& member) {
+        if constexpr (std::is_floating_point_v<Rep>) {
+            return Value{static_cast<double>(member.count())};
+        } else {
+            return Value{static_cast<std::int64_t>(member.count())};
+        }
+    }
+    [[nodiscard]] static std::expected<std::chrono::duration<Rep, Period>, Error> from_stored(
+        std::string_view field, const Value& stored) {
+        if constexpr (std::is_floating_point_v<Rep>) {
+            const auto* number = std::get_if<double>(&stored);
+            if (number == nullptr) {
+                return std::unexpected(detail::invalid(field, "not a number"));
+            }
+            return std::chrono::duration<Rep, Period>{static_cast<Rep>(*number)};
+        } else {
+            const auto* count = std::get_if<std::int64_t>(&stored);
+            if (count == nullptr) {
+                return std::unexpected(detail::invalid(field, "not an integer"));
+            }
+            const bool in_range =
+                *count >= 0
+                    ? static_cast<std::uint64_t>(*count) <=
+                          static_cast<std::uint64_t>(std::numeric_limits<Rep>::max())
+                    : *count >= static_cast<std::int64_t>(std::numeric_limits<Rep>::lowest());
+            if (!in_range) {
+                return std::unexpected(detail::invalid(field, "out of range"));
+            }
+            return std::chrono::duration<Rep, Period>{static_cast<Rep>(*count)};
+        }
+    }
+    [[nodiscard]] static std::expected<Value, Error> from_json(std::string_view field,
+                                                               const nlohmann::json& json) {
+        if constexpr (std::is_floating_point_v<Rep>) {
+            if (!json.is_number()) {
+                return std::unexpected(detail::invalid(field, "expected a number"));
+            }
+            return Value{json.get<double>()};
+        } else {
+            if (!json.is_number_integer()) {
+                return std::unexpected(detail::invalid(field, "expected an integer"));
+            }
+            return Value{json.get<std::int64_t>()};
+        }
+    }
+};
+
 template <class M>
 struct Field_type<std::optional<M>> {
     static constexpr Storage storage = Field_type<M>::storage;

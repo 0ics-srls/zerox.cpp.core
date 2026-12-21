@@ -243,6 +243,74 @@ TEST(FieldTypeTest, FromTextRefusesWithInvalidNamingTheField) {
     EXPECT_EQ(yesterday.error().field, "started");
 }
 
+static_assert(Field_member<std::chrono::milliseconds>);
+static_assert(Field_member<std::chrono::seconds>);
+static_assert(Field_member<std::chrono::duration<double>>);
+
+TEST(FieldTypeTest, DurationStorageFollowsItsRep) {
+    EXPECT_EQ(Field_type<std::chrono::milliseconds>::storage, Storage::integer);
+    EXPECT_EQ(Field_type<std::chrono::seconds>::storage, Storage::integer);
+    EXPECT_EQ(Field_type<std::chrono::duration<double>>::storage, Storage::real);
+    EXPECT_FALSE(Field_type<std::chrono::milliseconds>::nullable);
+    EXPECT_FALSE(Field_type<std::chrono::seconds>::nullable);
+    EXPECT_FALSE(Field_type<std::chrono::duration<double>>::nullable);
+    EXPECT_TRUE(Field_type<std::optional<std::chrono::milliseconds>>::nullable);
+}
+
+TEST(FieldTypeTest, DurationStoresItsCountInItsOwnUnit) {
+    const std::chrono::milliseconds millis{1500};
+    const std::chrono::seconds secs{3};
+    const std::chrono::duration<double> quarter{0.25};
+    EXPECT_EQ(Field_type<std::chrono::milliseconds>::stored(millis), Value{std::int64_t{1500}});
+    EXPECT_EQ(Field_type<std::chrono::seconds>::stored(secs), Value{std::int64_t{3}});
+    EXPECT_EQ(Field_type<std::chrono::duration<double>>::stored(quarter), Value{0.25});
+    EXPECT_EQ(round_trip(millis), millis);
+    EXPECT_EQ(round_trip(secs), secs);
+    EXPECT_EQ(round_trip(quarter), quarter);
+}
+
+TEST(FieldTypeTest, DurationFromJsonAndFromText) {
+    auto count = Field_type<std::chrono::milliseconds>::from_json("timeout", nlohmann::json(1500));
+    ASSERT_TRUE(count.has_value());
+    EXPECT_EQ(*count, Value{std::int64_t{1500}});
+
+    auto fractional = Field_type<std::chrono::milliseconds>::from_json("timeout", nlohmann::json(1.5));
+    ASSERT_FALSE(fractional.has_value());
+    EXPECT_EQ(fractional.error().code, Error_code::invalid);
+    EXPECT_EQ(fractional.error().field, "timeout");
+    EXPECT_EQ(fractional.error().detail, "expected an integer");
+
+    auto real = Field_type<std::chrono::duration<double>>::from_json("timeout", nlohmann::json(1.5));
+    ASSERT_TRUE(real.has_value());
+    EXPECT_EQ(*real, Value{1.5});
+
+    auto text_for_count = Field_type<std::chrono::milliseconds>::from_json("timeout", nlohmann::json("1500"));
+    ASSERT_FALSE(text_for_count.has_value());
+    EXPECT_EQ(text_for_count.error().code, Error_code::invalid);
+
+    auto from_text_count = from_text<std::chrono::milliseconds>("timeout", "1500");
+    ASSERT_TRUE(from_text_count.has_value());
+    EXPECT_EQ(*from_text_count, Value{std::int64_t{1500}});
+
+    auto from_text_fraction = from_text<std::chrono::milliseconds>("timeout", "1.5");
+    ASSERT_FALSE(from_text_fraction.has_value());
+    EXPECT_EQ(from_text_fraction.error().code, Error_code::invalid);
+    EXPECT_EQ(from_text_fraction.error().field, "timeout");
+}
+
+TEST(FieldTypeTest, DurationFromStoredRefusesTheWrongClass) {
+    auto as_text = Field_type<std::chrono::milliseconds>::from_stored("timeout", Value{std::string{"1500"}});
+    ASSERT_FALSE(as_text.has_value());
+    EXPECT_EQ(as_text.error().code, Error_code::invalid);
+    EXPECT_EQ(as_text.error().field, "timeout");
+
+    auto as_int_for_real =
+        Field_type<std::chrono::duration<double>>::from_stored("timeout", Value{std::int64_t{1}});
+    ASSERT_FALSE(as_int_for_real.has_value());
+    EXPECT_EQ(as_int_for_real.error().code, Error_code::invalid);
+    EXPECT_EQ(as_int_for_real.error().field, "timeout");
+}
+
 static_assert(Field_type<std::string>::json_is_string);
 static_assert(Field_type<Tip_shape>::json_is_string);
 static_assert(Field_type<Utc_time>::json_is_string);
