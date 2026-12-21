@@ -21,6 +21,7 @@ using zerox::core::Described;
 using zerox::core::Error_code;
 using zerox::core::Field_member;
 using zerox::core::Field_type;
+using zerox::core::from_text;
 using zerox::core::Id;
 using zerox::core::Operator;
 using zerox::core::Storage;
@@ -193,6 +194,75 @@ TEST(FieldTypeTest, FromJsonOfUtcTimeReadsIso8601Utc) {
     ASSERT_FALSE(number.has_value());
     EXPECT_EQ(number.error().code, Error_code::invalid);
     EXPECT_EQ(number.error().detail, "expected an ISO 8601 UTC time");
+}
+
+TEST(FieldTypeTest, FromTextReadsEachTypesTextForm) {
+    EXPECT_EQ(from_text<Id>("id", "7"), Value{std::int64_t{7}});
+    EXPECT_EQ(from_text<std::int64_t>("shots", "-5"), Value{std::int64_t{-5}});
+    EXPECT_EQ(from_text<bool>("finished", "true"), Value{std::int64_t{1}});
+    EXPECT_EQ(from_text<bool>("finished", "false"), Value{std::int64_t{0}});
+    EXPECT_EQ(from_text<double>("score", "0.25"), Value{0.25});
+    EXPECT_EQ(from_text<std::string>("name", "a b"), Value{std::string{"a b"}});
+    EXPECT_EQ(from_text<std::string>("name", "42"), Value{std::string{"42"}});
+    EXPECT_EQ(from_text<Tip_shape>("tip", "dime"), Value{std::string{"dime"}});
+    EXPECT_EQ(from_text<Utc_time>("started", "2026-12-21T10:30:00Z"),
+              Value{std::int64_t{1797849000000000}});
+}
+
+TEST(FieldTypeTest, FromTextOfAnOptionalNumberReadsNullAsEmptyAndOfAnOptionalTextAsTheWord) {
+    EXPECT_EQ(from_text<std::optional<std::int64_t>>("shots", "null"), Value{std::monostate{}});
+    EXPECT_EQ(from_text<std::optional<std::int64_t>>("shots", "3"), Value{std::int64_t{3}});
+    EXPECT_EQ(from_text<std::optional<std::string>>("name", "null"), Value{std::string{"null"}});
+}
+
+TEST(FieldTypeTest, FromTextRefusesWithInvalidNamingTheField) {
+    for (const std::string text : {"1.5", "abc"}) {
+        auto read = from_text<std::int64_t>("shots", text);
+        ASSERT_FALSE(read.has_value());
+        EXPECT_EQ(read.error().code, Error_code::invalid);
+        EXPECT_EQ(read.error().field, "shots");
+    }
+    auto truth = from_text<bool>("finished", "yes");
+    ASSERT_FALSE(truth.has_value());
+    EXPECT_EQ(truth.error().code, Error_code::invalid);
+    EXPECT_EQ(truth.error().field, "finished");
+
+    auto empty = from_text<double>("score", "");
+    ASSERT_FALSE(empty.has_value());
+    EXPECT_EQ(empty.error().code, Error_code::invalid);
+    EXPECT_EQ(empty.error().field, "score");
+
+    auto huge = from_text<Tip_shape>("tip", "huge");
+    ASSERT_FALSE(huge.has_value());
+    EXPECT_EQ(huge.error().code, Error_code::invalid);
+    EXPECT_EQ(huge.error().field, "tip");
+
+    auto yesterday = from_text<Utc_time>("started", "yesterday");
+    ASSERT_FALSE(yesterday.has_value());
+    EXPECT_EQ(yesterday.error().code, Error_code::invalid);
+    EXPECT_EQ(yesterday.error().field, "started");
+}
+
+static_assert(Field_type<std::string>::json_is_string);
+static_assert(Field_type<Tip_shape>::json_is_string);
+static_assert(Field_type<Utc_time>::json_is_string);
+static_assert(Field_type<std::optional<std::string>>::json_is_string);
+static_assert(!Field_type<Id>::json_is_string);
+static_assert(!Field_type<std::int64_t>::json_is_string);
+static_assert(!Field_type<bool>::json_is_string);
+static_assert(!Field_type<double>::json_is_string);
+static_assert(!Field_type<std::optional<double>>::json_is_string);
+
+TEST(FieldTypeTest, JsonIsStringIsTrueForTheTypesWhoseJsonFormIsAString) {
+    EXPECT_TRUE(Field_type<std::string>::json_is_string);
+    EXPECT_TRUE(Field_type<Tip_shape>::json_is_string);
+    EXPECT_TRUE(Field_type<Utc_time>::json_is_string);
+    EXPECT_TRUE(Field_type<std::optional<std::string>>::json_is_string);
+    EXPECT_FALSE(Field_type<Id>::json_is_string);
+    EXPECT_FALSE(Field_type<std::int64_t>::json_is_string);
+    EXPECT_FALSE(Field_type<bool>::json_is_string);
+    EXPECT_FALSE(Field_type<double>::json_is_string);
+    EXPECT_FALSE(Field_type<std::optional<double>>::json_is_string);
 }
 
 TEST(FieldTypeTest, CompareStoredFollowsSqlite) {

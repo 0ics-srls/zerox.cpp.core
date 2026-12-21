@@ -78,6 +78,7 @@ template <>
 struct Field_type<Id> {
     static constexpr Storage storage = Storage::integer;
     static constexpr bool nullable = false;
+    static constexpr bool json_is_string = false;
     [[nodiscard]] static Value stored(const Id& member) { return Value{std::int64_t{member.value}}; }
     [[nodiscard]] static std::expected<Id, Error> from_stored(std::string_view field,
                                                               const Value& stored) {
@@ -100,6 +101,7 @@ template <>
 struct Field_type<std::int64_t> {
     static constexpr Storage storage = Storage::integer;
     static constexpr bool nullable = false;
+    static constexpr bool json_is_string = false;
     [[nodiscard]] static Value stored(const std::int64_t& member) { return Value{member}; }
     [[nodiscard]] static std::expected<std::int64_t, Error> from_stored(std::string_view field,
                                                                         const Value& stored) {
@@ -122,6 +124,7 @@ template <>
 struct Field_type<bool> {
     static constexpr Storage storage = Storage::integer;
     static constexpr bool nullable = false;
+    static constexpr bool json_is_string = false;
     [[nodiscard]] static Value stored(const bool& member) {
         return Value{std::int64_t{member ? 1 : 0}};
     }
@@ -146,6 +149,7 @@ template <>
 struct Field_type<double> {
     static constexpr Storage storage = Storage::real;
     static constexpr bool nullable = false;
+    static constexpr bool json_is_string = false;
     [[nodiscard]] static Value stored(const double& member) { return Value{member}; }
     [[nodiscard]] static std::expected<double, Error> from_stored(std::string_view field,
                                                                   const Value& stored) {
@@ -168,6 +172,7 @@ template <>
 struct Field_type<std::string> {
     static constexpr Storage storage = Storage::text;
     static constexpr bool nullable = false;
+    static constexpr bool json_is_string = true;
     [[nodiscard]] static Value stored(const std::string& member) { return Value{member}; }
     [[nodiscard]] static std::expected<std::string, Error> from_stored(std::string_view field,
                                                                        const Value& stored) {
@@ -192,6 +197,7 @@ template <class E>
 struct Field_type<E> {
     static constexpr Storage storage = Storage::text;
     static constexpr bool nullable = false;
+    static constexpr bool json_is_string = true;
     [[nodiscard]] static Value stored(const E& member) {
         return Value{std::string{magic_enum::enum_name(member)}};
     }
@@ -224,6 +230,7 @@ template <>
 struct Field_type<Utc_time> {
     static constexpr Storage storage = Storage::integer;
     static constexpr bool nullable = false;
+    static constexpr bool json_is_string = true;
     [[nodiscard]] static Value stored(const Utc_time& member) {
         return Value{std::int64_t{member.time_since_epoch().count()}};
     }
@@ -260,6 +267,7 @@ template <class M>
 struct Field_type<std::optional<M>> {
     static constexpr Storage storage = Field_type<M>::storage;
     static constexpr bool nullable = true;
+    static constexpr bool json_is_string = Field_type<M>::json_is_string;
     [[nodiscard]] static Value stored(const std::optional<M>& member) {
         if (!member.has_value()) {
             return Value{std::monostate{}};
@@ -291,6 +299,19 @@ concept Field_member = requires {
     Field_type<M>::storage;
     Field_type<M>::nullable;
 };
+
+// A member's value from its text form (an environment variable, an argument): a type whose JSON form
+// is a string reads the text as that string; every other type reads the text as JSON (parse without
+// exceptions: a discarded parse is a JSON value from_json refuses). The type's from_json decides; its
+// refusal is returned as it is.
+template <Field_member M>
+[[nodiscard]] std::expected<Value, Error> from_text(std::string_view field, std::string_view text) {
+    if constexpr (Field_type<M>::json_is_string) {
+        return Field_type<M>::from_json(field, nlohmann::json(std::string(text)));
+    } else {
+        return Field_type<M>::from_json(field, nlohmann::json::parse(text, nullptr, false));
+    }
+}
 
 // Ascending order of two stored values, SQLite's: NULL first, then numbers numerically (an integer
 // and a real together), then text by bytes. -1, 0 or 1.
