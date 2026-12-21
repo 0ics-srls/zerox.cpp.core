@@ -1,7 +1,8 @@
 §MBEL:5.0
 
 [FOCUS]
-@state::RELEASED{v0.1.0, first release: the generic nucleus taken out of SimBi with its tests, docs, MIT license}
+@state::PLAN{02-linux, tasks/02-linux/plan.md, 5 blocks step; v0.1.0 released}
+@plan::tasks/02-linux/plan.md{one Boost 1.93 (pfr, asio, dll, process, nowide)+PlatformFolders 4.3.0; SQLite bundled outside Apple; run_program for CLI tests; Linux toolchain in Docker+CI}
 @branch::main
 
 [DECISIONS]
