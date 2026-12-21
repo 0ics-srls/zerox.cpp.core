@@ -46,6 +46,7 @@ struct Db_settings {
 struct Log_settings {
     std::string path;
     Log_level level{Log_level::info};
+    bool console = false;  // also on standard error: standard output is the program's own
 };
 
 // A section is a member; its name (PFR) is the section's name in the file, the variable and the argument.

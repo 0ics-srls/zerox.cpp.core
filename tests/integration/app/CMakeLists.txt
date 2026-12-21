@@ -1,4 +1,10 @@
+add_executable(json_log_probe json_log_probe.cpp)
+zerox_target(json_log_probe)
+target_link_libraries(json_log_probe PRIVATE zerox::app)
+
 zerox_integration_test(bootstrap_test zerox::app zerox::testing sago::platform_folders Boost::nowide)
 zerox_integration_test(job_runner_test zerox::app zerox::testing)
 zerox_integration_test(json_log_test zerox::app zerox::testing)
+target_compile_definitions(json_log_test PRIVATE ZEROX_JSON_LOG_PROBE="$<TARGET_FILE:json_log_probe>")
+add_dependencies(json_log_test json_log_probe)
 zerox_integration_test(system_clock_test zerox::app zerox::testing)

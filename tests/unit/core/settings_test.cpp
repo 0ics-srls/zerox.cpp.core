@@ -272,4 +272,26 @@ TEST(SettingsTest, AnUnknownKeyOfAnAppsSectionIsInvalid) {
     EXPECT_EQ(parsed.error().field, "sync.colour");
 }
 
+TEST(SettingsTest, TheLogIsOnTheConsoleOnlyWhenAsked) {
+    {
+        const auto parsed = parse_settings(make_sources());
+        ASSERT_TRUE(parsed.has_value());
+        EXPECT_FALSE(parsed->log.console);
+    }
+    {
+        auto sources = make_sources();
+        sources.environment = {"SAMPLE_LOG__CONSOLE=true"};
+        const auto parsed = parse_settings(sources);
+        ASSERT_TRUE(parsed.has_value());
+        EXPECT_TRUE(parsed->log.console);
+    }
+    {
+        auto sources = make_sources();
+        sources.file_text = R"({"log":{"console":true}})";
+        const auto parsed = parse_settings(sources);
+        ASSERT_TRUE(parsed.has_value());
+        EXPECT_TRUE(parsed->log.console);
+    }
+}
+
 }  // namespace

@@ -1,10 +1,13 @@
 #include <zerox/app/json_log.hpp>
 
 #include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/stdout_sinks.h>
 
 #include <exception>
+#include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace zerox::app {
 namespace {
@@ -31,18 +34,25 @@ spdlog::level::level_enum level_of(zerox::core::Log_level level) {
 
 }  // namespace
 
-std::expected<std::shared_ptr<spdlog::logger>, zerox::core::Error> open_json_log(const std::filesystem::path& file,
-                                                                          zerox::core::Log_level level) {
+std::expected<std::shared_ptr<spdlog::logger>, zerox::core::Error> open_json_log(
+    const zerox::core::Log_settings& settings) {
     try {
-        // Not registered in spdlog's global registry: every open owns its own logger.
-        auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(file.string());
-        auto log = std::make_shared<spdlog::logger>("json_log", std::move(sink));
+        // Not registered in spdlog's global registry: every open owns its own logger. The file sink,
+        // and the stderr sink too when the settings ask for the console (no colour: the line stays
+        // JSON). One logger over both sinks, the pattern set on the logger so every sink has it.
+        std::vector<spdlog::sink_ptr> sinks;
+        sinks.push_back(std::make_shared<spdlog::sinks::basic_file_sink_mt>(settings.path));
+        if (settings.console) {
+            sinks.push_back(std::make_shared<spdlog::sinks::stderr_sink_mt>());
+        }
+        auto log = std::make_shared<spdlog::logger>("json_log", sinks.begin(), sinks.end());
         log->set_pattern(std::string(line_pattern));
-        log->set_level(level_of(level));
+        log->set_level(level_of(settings.level));
         log->flush_on(spdlog::level::trace);
         return log;
     } catch (const std::exception& error) {
-        return std::unexpected(zerox::core::Error{zerox::core::Error_code::storage, "", file.string() + ": " + error.what()});
+        return std::unexpected(zerox::core::Error{zerox::core::Error_code::storage, "",
+                                                  settings.path + ": " + error.what()});
     }
 }
 
