@@ -26,3 +26,4 @@ tests/unit{core, domain, facade}+tests/integration{db, app, testing}+tests/suppo
 
 [REMOTE]
 @origin::github.com/0ics-srls/zerox.cpp.core{public}
+!release::PR main→production{CI ONLY there: .github/workflows/ci.yml on pull_request to production; ¬CI on push to main (GitHub minutes); tag v<version> on production merge commit}©User 2026-12-21

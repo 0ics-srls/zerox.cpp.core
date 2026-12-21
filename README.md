@@ -137,7 +137,8 @@ tools/linux/run.sh sh -c 'cmake --preset debug && cmake --build --preset debug &
 ## Versions
 
 [Semantic Versioning](https://semver.org): each release is a tag `v<major>.<minor>.<patch>`, its changes in
-[CHANGELOG.md](CHANGELOG.md). The version is written once, in `project()`, and the code reads it as
+[CHANGELOG.md](CHANGELOG.md). Work lands on `main`; a release is the pull request `main → production`, the only place
+CI runs (macOS and Linux), and its tag is put on `production`'s merge commit. Use a tag, or `production`. The version is written once, in `project()`, and the code reads it as
 `zerox::core::version` (`zerox/core/version.hpp`).
 
 ## License

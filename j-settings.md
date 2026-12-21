@@ -14,7 +14,7 @@
 
 ## Git
 @main-branch: main
-@merge-strategy: direct
+@merge-strategy: direct   # work lands on main without CI; CI only on the release PR main → production
 @dev-branch: none
 
 ## Folders
@@ -49,8 +49,9 @@
 @stop-core: none
 
 ## CI/CD
-@production-branch: none
-@ci-platform: github   # .github/workflows/ci.yml: build and tests on every push and pull request to main
+@production-branch: production   # owner 2026-12-21: «mai CI su main» — a release is the pull request main → production
+@ci-merge: manual
+@ci-platform: github   # .github/workflows/ci.yml runs ONLY on a pull request to production; the tag v<version> goes on production's merge commit
 
 ## Code Navigation
 @code-nav-local: lsai

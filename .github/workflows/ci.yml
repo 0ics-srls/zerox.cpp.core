@@ -1,14 +1,13 @@
-# The library's checks on every push and pull request to main, on macOS (Apple clang) and Linux (the Docker
-# toolchain of tools/linux): the lint gate (warnings as errors, clang-tidy), every non-DEV test, the same tests
-# under AddressSanitizer + UndefinedBehaviorSanitizer, and ast-grep.
+# The library's release checks, run ONLY on a pull request to production — a release is the pull request
+# main → production (owner 2026-12-21: «mai CI su main… una release si fa con PR da main al production»): a push to
+# main runs nothing. On macOS (Apple clang) and Linux (the Docker toolchain of tools/linux): the lint gate (warnings
+# as errors, clang-tidy), every non-DEV test, the same tests under AddressSanitizer + UndefinedBehaviorSanitizer,
+# and ast-grep. The tag v<version> is put on production's merge commit.
 name: ci
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
   pull_request:
-    branches: [main]
+    branches: [production]
 
 jobs:
   macos:
