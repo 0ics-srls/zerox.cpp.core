@@ -15,9 +15,14 @@ branch `develop`; one release when SimBi is done.
 
 Linux: the library builds and passes its whole suite on Linux as on macOS, and no system header is left in it.
 
+iOS: the library builds for the iOS simulator and passes its whole suite there.
+
 ### Added
 - Linux support: clang 23 with libstdc++ 14. `tools/linux/Dockerfile` and `tools/linux/run.sh` give the toolchain in
   Docker.
+- The presets `ios-sim` (configure, build, test) for the iOS simulator on Apple silicon; on iOS,
+  `cmake/dependencies.cmake` sets Boost.Context to arm64/aapcs and leaves Boost.Process's `shell.cpp` out (it calls
+  `wordexp`, which iOS does not have; the library does not use it).
 - ccache, when the machine has it, for every compilation; clang-tidy runs in the debug build only
   (`ZEROX_LINT_TIDY`, OFF in the asan and tsan presets).
 - `zerox::testing::run_program(program, arguments, extra_environment)` → `Program_result{exit_code, out, err}`: runs

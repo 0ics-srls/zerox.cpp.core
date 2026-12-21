@@ -126,6 +126,22 @@
         "jobs": 0,
         "noTestsAction": "error"
       }
+    },
+    {
+      "name": "ios-sim",
+      "configurePreset": "ios-sim",
+      "filter": {
+        "exclude": {
+          "label": "DEV"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 0,
+        "noTestsAction": "error"
+      }
     }
   ]
 }

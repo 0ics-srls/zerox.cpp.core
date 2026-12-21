@@ -13,6 +13,7 @@ singleton row that references both.
 | `ctest --preset all` | debug | every test except those labelled `DEV` |
 | `ctest --preset asan` | asan (AddressSanitizer + UndefinedBehaviorSanitizer) | every test except `DEV` |
 | `ctest --preset dev-race` | tsan (ThreadSanitizer) | the tests labelled `race` |
+| `ctest --preset ios-sim` | ios-sim (iOS simulator, arm64) | every test except `DEV`, run in the booted simulator |
 
 Each test runs as `<file>.<Suite>.<Test>`: `ctest --preset all -R '^seeder_test\.'` runs one file.
 
@@ -27,6 +28,19 @@ tools/linux/run.sh sh -c 'cmake --preset debug && cmake --build --preset debug &
 ```
 
 ThreadSanitizer runs on macOS only (`cmake --preset tsan && ctest --preset dev-race`).
+
+## In the iOS simulator
+
+The preset `ios-sim` configures for iOS (deployment target 17.0, arm64) and runs each test through the emulator
+`xcrun simctl spawn booted`. A simulator must be booted before the build as well: `gtest_discover_tests` lists each
+executable's tests through the emulator after linking it.
+
+```
+xcrun simctl bootstatus "iPhone 17 Pro" -b && cmake --preset ios-sim && cmake --build --preset ios-sim && ctest --preset ios-sim --stop-on-failure
+```
+
+The simulator runs processes where a real device does not: `run_program` and the json_log probe pass in the
+simulator; a device run is a later step.
 
 ## Rules
 

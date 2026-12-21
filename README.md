@@ -17,8 +17,9 @@ app is built on. No app's name and no app's records are in it: an app brings its
 
 ## Requirements
 
-- C++23: macOS (Apple clang 21 or newer) or Linux (clang 21+ with libstdc++ 14; `tools/linux/run.sh` gives the
-  toolchain in Docker).
+- C++23: macOS (Apple clang 21 or newer), Linux (clang 21+ with libstdc++ 14; `tools/linux/run.sh` gives the
+  toolchain in Docker) or the iOS simulator on Apple silicon (Xcode with the iOS SDK, arm64, iOS 17.0 or newer),
+  built by the preset `ios-sim`; a real device needs code signing and is not built yet.
 - CMake 3.29 or newer, Ninja, clang-tidy (the build runs it on every target: a finding fails the build).
 - SQLite of the system on Apple (the Apple SDK), bundled by SQLiteCpp everywhere else.
 - The executable's path, the environment and the data folder come from Boost.DLL, Boost.Process and PlatformFolders
@@ -130,6 +131,13 @@ On Linux, through the Docker toolchain (the host's `build/` is untouched; the bu
 
 ```
 tools/linux/run.sh sh -c 'cmake --preset debug && cmake --build --preset debug && ctest --preset all --stop-on-failure && cmake --preset asan && cmake --build --preset asan && ctest --preset asan --stop-on-failure'
+```
+
+In the iOS simulator (the tests run through `xcrun simctl spawn booted`, so a simulator must be booted before the
+build as well):
+
+```
+xcrun simctl bootstatus "iPhone 17 Pro" -b && cmake --preset ios-sim && cmake --build --preset ios-sim && ctest --preset ios-sim --stop-on-failure
 ```
 
 [docs/testing.md](docs/testing.md) says what each preset runs and the rules the tests follow.
