@@ -15,6 +15,7 @@ using zerox::core::Id;
 using zerox::testing::a_cue;
 using zerox::testing::a_player;
 using zerox::testing::a_current_player;
+using zerox::testing::a_session;
 
 TEST(CheckTest, StandardPlayerPasses) {
     EXPECT_TRUE(check(a_player()).has_value());
@@ -71,6 +72,36 @@ TEST(CheckTest, FirstOutOfRangeMemberInStructOrderWins) {
     const auto result = check(cue);
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().field, "mass");
+}
+
+TEST(CheckTest, StandardSessionPasses) {
+    EXPECT_TRUE(check(a_session(Id{1})).has_value());
+}
+
+TEST(CheckTest, ShotsAboveMaximumIsInvalid) {
+    auto session = a_session(Id{1});
+    session.shots = 10001;
+    const auto result = check(session);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, Error_code::invalid);
+    EXPECT_EQ(result.error().field, "shots");
+}
+
+TEST(CheckTest, OptionalScoreHoldingOutsideTheLimitsIsInvalid) {
+    auto session = a_session(Id{1});
+    session.score = 1.5;
+    const auto result = check(session);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, Error_code::invalid);
+    EXPECT_EQ(result.error().field, "score");
+}
+
+TEST(CheckTest, EmptyOptionalsAreAccepted) {
+    auto session = a_session(Id{1});
+    session.score = std::nullopt;
+    session.note = std::nullopt;
+    session.tip = std::nullopt;
+    EXPECT_TRUE(check(session).has_value());
 }
 
 }  // namespace

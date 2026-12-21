@@ -21,24 +21,10 @@
 
 #include <zerox/core/describe.hpp>
 #include <zerox/core/error.hpp>
+#include <zerox/core/field_type.hpp>
 #include <zerox/core/id.hpp>
 
 namespace zerox::core {
-
-enum class Operator {
-    equal,
-    not_equal,
-    less,
-    less_or_equal,
-    greater,
-    greater_or_equal,
-    contains,
-    starts_with,
-    ends_with
-};
-
-// An enum member's value is held as its declared name (a string).
-using Value = std::variant<Id, double, std::string>;
 
 // member is the member's index in T (PFR), never a name from input.
 struct Condition {
@@ -127,7 +113,7 @@ std::expected<Value, Error> parse_value(std::string_view field, const nlohmann::
         if (!json.is_number_integer()) {
             return std::unexpected(Error{Error_code::invalid, std::string(field), "expected an integer"});
         }
-        return Value{Id{json.get<std::int64_t>()}};
+        return Value{json.get<std::int64_t>()};
     } else if constexpr (std::is_same_v<Member, double>) {
         if (!json.is_number()) {
             return std::unexpected(Error{Error_code::invalid, std::string(field), "expected a number"});
@@ -301,7 +287,7 @@ std::expected<std::vector<Sort_key>, Error> parse_sort(const nlohmann::json& jso
 template <class Member>
 bool value_matches_member(const Value& value) {
     if constexpr (std::is_same_v<Member, Id>) {
-        return std::holds_alternative<Id>(value);
+        return std::holds_alternative<std::int64_t>(value);
     } else if constexpr (std::is_same_v<Member, double>) {
         return std::holds_alternative<double>(value);
     } else if constexpr (std::is_same_v<Member, std::string>) {
@@ -402,7 +388,7 @@ inline bool compare_text(std::string_view left, std::string_view right, Operator
 template <class Member>
 bool matches_member(const Member& member, const Condition& condition) {
     if constexpr (std::is_same_v<Member, Id>) {
-        return compare_numbers(member.value, std::get<Id>(condition.value).value, condition.op);
+        return compare_numbers(member.value, std::get<std::int64_t>(condition.value), condition.op);
     } else if constexpr (std::is_same_v<Member, double>) {
         return compare_numbers(member, std::get<double>(condition.value), condition.op);
     } else if constexpr (std::is_same_v<Member, std::string>) {

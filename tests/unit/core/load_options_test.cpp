@@ -91,8 +91,8 @@ TEST(LoadOptionsTest, ParseSimpleFilterBecomesOneCondition) {
     const Condition& condition = filter.condition.value();
     EXPECT_EQ(condition.member, 1u);  // member `player`
     EXPECT_EQ(condition.op, Operator::equal);
-    ASSERT_TRUE(std::holds_alternative<Id>(condition.value));
-    EXPECT_EQ(std::get<Id>(condition.value).value, 3);
+    ASSERT_TRUE(std::holds_alternative<std::int64_t>(condition.value));
+    EXPECT_EQ(std::get<std::int64_t>(condition.value), 3);
 }
 
 TEST(LoadOptionsTest, ParseAndGroupOfTwoConditions) {
@@ -215,7 +215,7 @@ TEST(LoadOptionsTest, TextOperatorsOnNonStringMemberAreInvalid) {
 }
 
 TEST(LoadOptionsTest, ValidateRejectsBadBuiltOptions) {
-    const Condition out_of_range_condition{.member = 99, .op = Operator::equal, .value = Id{1}};
+    const Condition out_of_range_condition{.member = 99, .op = Operator::equal, .value = std::int64_t{1}};
     const Load_options out_of_range{
         .filter = Filter{.children = {Filter{.condition = out_of_range_condition}}}};
     auto first = validate<Cue>(out_of_range);
@@ -225,16 +225,16 @@ TEST(LoadOptionsTest, ValidateRejectsBadBuiltOptions) {
     ASSERT_FALSE(applied.has_value());
     EXPECT_EQ(applied.error().code, Error_code::invalid);
 
-    // Member `mass` is a double, the value holds an Id.
+    // Member `mass` is a double, the value holds an integer.
     const Load_options wrong_alternative{
-        .filter = Filter{.condition = Condition{.member = 3, .op = Operator::equal, .value = Id{1}}}};
+        .filter = Filter{.condition = Condition{.member = 3, .op = Operator::equal, .value = std::int64_t{1}}}};
     auto second = validate<Cue>(wrong_alternative);
     ASSERT_FALSE(second.has_value());
     EXPECT_EQ(second.error().code, Error_code::invalid);
 
-    // Member `tip` is an enum kept as a declared name, the value holds an Id.
+    // Member `tip` is an enum kept as a declared name, the value holds an integer.
     const Load_options wrong_alternative_enum{
-        .filter = Filter{.condition = Condition{.member = 5, .op = Operator::equal, .value = Id{1}}}};
+        .filter = Filter{.condition = Condition{.member = 5, .op = Operator::equal, .value = std::int64_t{1}}}};
     auto third = validate<Cue>(wrong_alternative_enum);
     ASSERT_FALSE(third.has_value());
     EXPECT_EQ(third.error().code, Error_code::invalid);

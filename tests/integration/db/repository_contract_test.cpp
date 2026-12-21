@@ -161,7 +161,7 @@ TYPED_TEST(RepositoryContract, FilterNamingAMemberOutOfRangeOfTheRecordIsInvalid
     ASSERT_NE(repo, nullptr);
 
     const Load_options options{
-        .filter = Filter{.condition = Condition{.member = 99, .op = Operator::equal, .value = Id{1}}}};
+        .filter = Filter{.condition = Condition{.member = 99, .op = Operator::equal, .value = std::int64_t{1}}}};
     const auto result = repo->load(options);
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().code, Error_code::invalid);

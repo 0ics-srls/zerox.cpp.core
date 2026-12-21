@@ -605,19 +605,22 @@ private:
         return order;
     }
 
-    // Binds the query's values in parameter order: Id as int64, double as double, string as text.
+    // Binds the query's values in parameter order: monostate as NULL, int64 as integer, double as
+    // real, string as text.
     static void bind_values(SQLite::Statement& statement, const std::vector<zerox::core::Value>& values) {
         for (std::size_t i = 0; i < values.size(); ++i) {
             const zerox::core::Value& value = values.at(i);
             std::visit(
                 [&]<class V>(const V& v) {
                     using Member = std::remove_cvref_t<V>;
-                    if constexpr (std::is_same_v<Member, zerox::core::Id>) {
-                        statement.bind(static_cast<int>(i + 1), static_cast<std::int64_t>(v.value));
-                    } else if constexpr (std::is_same_v<Member, double>) {
-                        statement.bind(static_cast<int>(i + 1), v);
-                    } else {
+                    if constexpr (std::is_same_v<Member, std::monostate>) {
+                        // SQLite binds SQL NULL when a blob is bound from a null pointer.
+                        statement.bind(static_cast<int>(i + 1), nullptr, 0);
+                    } else if constexpr (std::is_same_v<Member, std::string>) {
                         statement.bindNoCopy(static_cast<int>(i + 1), v);
+                    } else {
+                        // int64 as integer, double as real: bind picks the overload.
+                        statement.bind(static_cast<int>(i + 1), v);
                     }
                 },
                 value);

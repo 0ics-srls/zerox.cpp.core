@@ -1,0 +1,224 @@
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <variant>
+
+#include <nlohmann/json.hpp>
+
+#include <zerox/core/error.hpp>
+#include <zerox/core/field_type.hpp>
+#include <zerox/core/id.hpp>
+#include <zerox/core/utc_time.hpp>
+#include <zerox/testing/sample_records.hpp>
+
+namespace {
+
+using zerox::core::compare_stored;
+using zerox::core::Described;
+using zerox::core::Error_code;
+using zerox::core::Field_member;
+using zerox::core::Field_type;
+using zerox::core::Id;
+using zerox::core::Operator;
+using zerox::core::Storage;
+using zerox::core::Utc_time;
+using zerox::core::Value;
+using zerox::testing::Session;
+using zerox::testing::Tip_shape;
+
+static_assert(Field_member<Id>);
+static_assert(Field_member<std::int64_t>);
+static_assert(Field_member<bool>);
+static_assert(Field_member<double>);
+static_assert(Field_member<std::string>);
+static_assert(Field_member<Tip_shape>);
+static_assert(Field_member<Utc_time>);
+static_assert(Field_member<std::optional<Id>>);
+static_assert(!Field_member<float>);
+
+static_assert(Described<Session>);
+
+// A member of an unsupported type does not make its record described.
+struct HasFloat {
+    Id id;
+    float mass{};
+};
+static_assert(!Described<HasFloat>);
+
+// stored -> from_stored for one member; the field name only names the error.
+template <class M>
+M round_trip(const M& member) {
+    auto back = Field_type<M>::from_stored("member", Field_type<M>::stored(member));
+    EXPECT_TRUE(back.has_value());
+    return back.value_or(M{});
+}
+
+TEST(FieldTypeTest, TheStorageOfEachType) {
+    EXPECT_EQ(Field_type<Id>::storage, Storage::integer);
+    EXPECT_EQ(Field_type<std::int64_t>::storage, Storage::integer);
+    EXPECT_EQ(Field_type<bool>::storage, Storage::integer);
+    EXPECT_EQ(Field_type<Utc_time>::storage, Storage::integer);
+    EXPECT_EQ(Field_type<double>::storage, Storage::real);
+    EXPECT_EQ(Field_type<std::string>::storage, Storage::text);
+    EXPECT_EQ(Field_type<Tip_shape>::storage, Storage::text);
+    EXPECT_EQ(Field_type<std::optional<Id>>::storage, Field_type<Id>::storage);
+    EXPECT_EQ(Field_type<std::optional<std::int64_t>>::storage, Storage::integer);
+    EXPECT_EQ(Field_type<std::optional<bool>>::storage, Storage::integer);
+    EXPECT_EQ(Field_type<std::optional<Utc_time>>::storage, Storage::integer);
+    EXPECT_EQ(Field_type<std::optional<double>>::storage, Storage::real);
+    EXPECT_EQ(Field_type<std::optional<std::string>>::storage, Storage::text);
+}
+
+TEST(FieldTypeTest, OnlyAnOptionalMemberIsNullable) {
+    EXPECT_TRUE(Field_type<std::optional<std::int64_t>>::nullable);
+    EXPECT_TRUE(Field_type<std::optional<Utc_time>>::nullable);
+    EXPECT_TRUE(Field_type<std::optional<std::string>>::nullable);
+    EXPECT_TRUE(Field_type<std::optional<double>>::nullable);
+    EXPECT_TRUE(Field_type<std::optional<Tip_shape>>::nullable);
+    EXPECT_FALSE(Field_type<Id>::nullable);
+    EXPECT_FALSE(Field_type<std::int64_t>::nullable);
+    EXPECT_FALSE(Field_type<bool>::nullable);
+    EXPECT_FALSE(Field_type<Utc_time>::nullable);
+    EXPECT_FALSE(Field_type<double>::nullable);
+    EXPECT_FALSE(Field_type<std::string>::nullable);
+    EXPECT_FALSE(Field_type<Tip_shape>::nullable);
+}
+
+TEST(FieldTypeTest, StoredIsTheSqliteFormOfEachType) {
+    EXPECT_EQ(Field_type<Id>::stored(Id{7}), Value{std::int64_t{7}});
+    EXPECT_EQ(Field_type<std::int64_t>::stored(std::int64_t{-5}), Value{std::int64_t{-5}});
+    EXPECT_EQ(Field_type<bool>::stored(true), Value{std::int64_t{1}});
+    EXPECT_EQ(Field_type<bool>::stored(false), Value{std::int64_t{0}});
+    EXPECT_EQ(Field_type<double>::stored(0.25), Value{0.25});
+    EXPECT_EQ(Field_type<std::string>::stored("x"), Value{std::string{"x"}});
+    EXPECT_EQ(Field_type<Tip_shape>::stored(Tip_shape::dime), Value{std::string{"dime"}});
+    const Utc_time instant{std::chrono::microseconds{1797849000123456}};
+    EXPECT_EQ(Field_type<Utc_time>::stored(instant), Value{std::int64_t{1797849000123456}});
+    EXPECT_EQ(Field_type<std::optional<Id>>::stored(Id{7}), Value{std::int64_t{7}});
+}
+
+TEST(FieldTypeTest, FromStoredReadsEachTypeBack) {
+    EXPECT_EQ(round_trip(Id{7}), Id{7});
+    EXPECT_EQ(round_trip(std::int64_t{-5}), std::int64_t{-5});
+    EXPECT_EQ(round_trip(true), true);
+    EXPECT_EQ(round_trip(false), false);
+    EXPECT_EQ(round_trip(0.25), 0.25);
+    EXPECT_EQ(round_trip(std::string{"x"}), std::string{"x"});
+    EXPECT_EQ(round_trip(Tip_shape::dime), Tip_shape::dime);
+    const Utc_time instant{std::chrono::microseconds{1797849000123456}};
+    EXPECT_EQ(round_trip(instant), instant);
+    EXPECT_EQ(round_trip(std::optional<Id>{Id{7}}), std::optional<Id>{Id{7}});
+}
+
+TEST(FieldTypeTest, AnEmptyOptionalStoresMonostateAndReadsBackAsNullopt) {
+    EXPECT_EQ(Field_type<std::optional<Id>>::stored(std::nullopt), Value{std::monostate{}});
+    auto read = Field_type<std::optional<Id>>::from_stored("cue", Value{std::monostate{}});
+    ASSERT_TRUE(read.has_value());
+    EXPECT_FALSE(read->has_value());
+}
+
+TEST(FieldTypeTest, FromStoredRefusesWithInvalidNamingTheField) {
+    auto bool_as_two = Field_type<bool>::from_stored("finished", Value{std::int64_t{2}});
+    ASSERT_FALSE(bool_as_two.has_value());
+    EXPECT_EQ(bool_as_two.error().code, Error_code::invalid);
+    EXPECT_EQ(bool_as_two.error().field, "finished");
+
+    auto enum_huge = Field_type<Tip_shape>::from_stored("tip", Value{std::string{"huge"}});
+    ASSERT_FALSE(enum_huge.has_value());
+    EXPECT_EQ(enum_huge.error().code, Error_code::invalid);
+    EXPECT_EQ(enum_huge.error().field, "tip");
+
+    auto monostate_for_int = Field_type<std::int64_t>::from_stored("shots", Value{std::monostate{}});
+    ASSERT_FALSE(monostate_for_int.has_value());
+    EXPECT_EQ(monostate_for_int.error().code, Error_code::invalid);
+    EXPECT_EQ(monostate_for_int.error().field, "shots");
+}
+
+TEST(FieldTypeTest, FromJsonReadsEachTypesJsonForm) {
+    auto id = Field_type<Id>::from_json("id", nlohmann::json(7));
+    ASSERT_TRUE(id.has_value());
+    EXPECT_EQ(*id, Value{std::int64_t{7}});
+
+    auto fractional = Field_type<std::int64_t>::from_json("shots", nlohmann::json(1.5));
+    ASSERT_FALSE(fractional.has_value());
+    EXPECT_EQ(fractional.error().code, Error_code::invalid);
+    EXPECT_EQ(fractional.error().field, "shots");
+    EXPECT_EQ(fractional.error().detail, "expected an integer");
+
+    auto truth = Field_type<bool>::from_json("finished", nlohmann::json(true));
+    ASSERT_TRUE(truth.has_value());
+    EXPECT_EQ(*truth, Value{std::int64_t{1}});
+    auto words = Field_type<bool>::from_json("finished", nlohmann::json("yes"));
+    ASSERT_FALSE(words.has_value());
+    EXPECT_EQ(words.error().code, Error_code::invalid);
+
+    auto score = Field_type<double>::from_json("score", nlohmann::json(0.5));
+    ASSERT_TRUE(score.has_value());
+    EXPECT_EQ(*score, Value{0.5});
+
+    auto tip = Field_type<Tip_shape>::from_json("tip", nlohmann::json("dime"));
+    ASSERT_TRUE(tip.has_value());
+    EXPECT_EQ(*tip, Value{std::string{"dime"}});
+
+    auto optional_null = Field_type<std::optional<Id>>::from_json("cue", nlohmann::json(nullptr));
+    ASSERT_TRUE(optional_null.has_value());
+    EXPECT_EQ(*optional_null, Value{std::monostate{}});
+
+    auto non_optional_null = Field_type<Id>::from_json("id", nlohmann::json(nullptr));
+    ASSERT_FALSE(non_optional_null.has_value());
+    EXPECT_EQ(non_optional_null.error().code, Error_code::invalid);
+}
+
+TEST(FieldTypeTest, FromJsonOfUtcTimeReadsIso8601Utc) {
+    auto plain = Field_type<Utc_time>::from_json("started", nlohmann::json("2026-12-21T10:30:00Z"));
+    ASSERT_TRUE(plain.has_value());
+    EXPECT_EQ(*plain, Value{std::int64_t{1797849000000000}});
+
+    auto micros = Field_type<Utc_time>::from_json("started", nlohmann::json("2026-12-21T10:30:00.123456Z"));
+    ASSERT_TRUE(micros.has_value());
+    EXPECT_EQ(*micros, Value{std::int64_t{1797849000123456}});
+
+    for (const std::string bad : {"2026-12-21 10:30:00", "2026-12-21T10:30:00+01:00"}) {
+        auto parsed = Field_type<Utc_time>::from_json("started", nlohmann::json(bad));
+        ASSERT_FALSE(parsed.has_value());
+        EXPECT_EQ(parsed.error().code, Error_code::invalid);
+        EXPECT_EQ(parsed.error().field, "started");
+        EXPECT_EQ(parsed.error().detail, "expected an ISO 8601 UTC time");
+    }
+
+    auto number = Field_type<Utc_time>::from_json("started", nlohmann::json(42));
+    ASSERT_FALSE(number.has_value());
+    EXPECT_EQ(number.error().code, Error_code::invalid);
+    EXPECT_EQ(number.error().detail, "expected an ISO 8601 UTC time");
+}
+
+TEST(FieldTypeTest, CompareStoredFollowsSqlite) {
+    const Value seven{std::int64_t{7}};
+    const Value null_value{std::monostate{}};
+
+    EXPECT_TRUE(compare_stored(seven, Operator::equal, Value{std::int64_t{7}}));
+    EXPECT_TRUE(compare_stored(Value{std::int64_t{3}}, Operator::less, seven));
+    EXPECT_FALSE(compare_stored(seven, Operator::not_equal, seven));
+    EXPECT_TRUE(compare_stored(Value{2.5}, Operator::greater, Value{std::int64_t{2}}));
+    EXPECT_TRUE(compare_stored(Value{std::string{"apple"}}, Operator::less, Value{std::string{"banana"}}));
+
+    // A NULL column compared with a value is false for every operator; a value against a NULL
+    // condition is false too, except not_equal, which means IS NOT NULL (below).
+    for (const Operator op :
+         {Operator::equal, Operator::not_equal, Operator::less, Operator::greater}) {
+        EXPECT_FALSE(compare_stored(null_value, op, seven));
+    }
+    for (const Operator op : {Operator::equal, Operator::less, Operator::greater}) {
+        EXPECT_FALSE(compare_stored(seven, op, null_value));
+    }
+
+    EXPECT_TRUE(compare_stored(null_value, Operator::equal, null_value));
+    EXPECT_FALSE(compare_stored(null_value, Operator::not_equal, null_value));
+    EXPECT_TRUE(compare_stored(seven, Operator::not_equal, null_value));
+    EXPECT_FALSE(compare_stored(seven, Operator::equal, null_value));
+}
+
+}  // namespace

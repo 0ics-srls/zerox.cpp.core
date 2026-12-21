@@ -54,6 +54,18 @@ FetchContent_Declare(magic_enum
 )
 FetchContent_MakeAvailable(magic_enum)
 
+# Howard Hinnant's date v3.0.6 (MIT) — the ISO 8601 UTC parse of an instant: date::parse("%FT%TZ"),
+# the origin of std::chrono's calendar. Without its timezone library and its tests.
+set(BUILD_TZ_LIB OFF)
+set(ENABLE_DATE_TESTING OFF)
+FetchContent_Declare(date
+    GIT_REPOSITORY https://github.com/HowardHinnant/date.git
+    GIT_TAG v3.0.6
+    GIT_SHALLOW TRUE
+    SYSTEM
+)
+FetchContent_MakeAvailable(date)
+
 if(APPLE)
     # Apple: the SDK's system SQLite. find_package is NOT used: CMake 4.3+ marks its old target
     # name SQLite::SQLite3 deprecated, and SQLiteCpp 3.4.0 links exactly that name — a warning on every

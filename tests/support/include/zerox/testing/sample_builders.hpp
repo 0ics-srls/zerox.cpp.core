@@ -27,6 +27,12 @@ inline Current_player a_current_player(Id player, Id cue_id) {
     return current_player;
 }
 
+inline Session a_session(Id player) {
+    auto session = zerox::core::Describe<Session>::standard();
+    session.player = player;
+    return session;
+}
+
 // The five cues the query tests compare against: ids 1-5 of player 7, with varied names, masses and
 // tips, so a filter, a sort and a second sort key all tell rows apart.
 [[nodiscard]] inline std::vector<Cue> cues_for_queries() {

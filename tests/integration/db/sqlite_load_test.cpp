@@ -274,7 +274,7 @@ TEST(SqliteLoadTest, MemberIndexOutOfRangeIsInvalidAndRunsNoSql) {
     ASSERT_NE(repo, nullptr);
 
     const Load_options bad{
-        .filter = Filter{.condition = Condition{.member = 99, .op = Operator::equal, .value = Id{1}}}};
+        .filter = Filter{.condition = Condition{.member = 99, .op = Operator::equal, .value = std::int64_t{1}}}};
     auto result = repo->load(bad);
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().code, Error_code::invalid);

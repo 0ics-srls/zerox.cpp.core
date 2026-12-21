@@ -3,10 +3,14 @@
 // The sample records the library's tests are built on: one described entity with a plain value, one
 // that references it, and the row that names the current pair. Their standard rows are inline.
 
+#include <chrono>
+#include <cstdint>
+#include <optional>
 #include <string>
 
 #include <zerox/core/describe.hpp>
 #include <zerox/core/id.hpp>
+#include <zerox/core/utc_time.hpp>
 
 namespace zerox::testing {
 
@@ -38,6 +42,21 @@ struct Current_player {
 };
 
 inline constexpr zerox::core::Id current_player_id{1};
+
+// One record holding every member type the field-type table knows: ids, integers, booleans, instants,
+// reals, texts, enums, and each of them optional.
+struct Session {
+    zerox::core::Id id;
+    zerox::core::Id player;
+    std::optional<zerox::core::Id> cue;
+    std::int64_t shots;
+    bool finished;
+    zerox::core::Utc_time started;
+    std::optional<zerox::core::Utc_time> ended;
+    std::optional<double> score;
+    std::optional<std::string> note;
+    std::optional<Tip_shape> tip;
+};
 
 }  // namespace zerox::testing
 
@@ -84,5 +103,27 @@ struct zerox::core::Describe<zerox::testing::Current_player> {
     static zerox::testing::Current_player standard() {
         return zerox::testing::Current_player{zerox::testing::current_player_id, zerox::core::Id{},
                                               zerox::core::Id{}};
+    }
+};
+
+template <>
+struct zerox::core::Describe<zerox::testing::Session> {
+    static constexpr std::string_view table = "Session";
+    static constexpr std::array fields{
+        zerox::core::Field{"Identificativo"},
+        zerox::core::Field{"Giocatore"},
+        zerox::core::Field{"Stecca"},
+        zerox::core::Field{"Colpi", zerox::core::Unit::none, 0.0, 10000.0},
+        zerox::core::Field{"Finito"},
+        zerox::core::Field{"Inizio"},
+        zerox::core::Field{"Fine"},
+        zerox::core::Field{"Punteggio", zerox::core::Unit::fraction, 0.0, 1.0},
+        zerox::core::Field{"Nota"},
+        zerox::core::Field{"Punta"},
+    };
+    static zerox::testing::Session standard() {
+        return zerox::testing::Session{zerox::core::Id{}, zerox::core::Id{1}, std::nullopt, 0, false,
+                                       zerox::core::Utc_time{}, std::nullopt, std::nullopt, std::nullopt,
+                                       std::nullopt};
     }
 };

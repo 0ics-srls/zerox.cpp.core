@@ -1,5 +1,6 @@
 zerox_unit_test(check_test zerox::core zerox::testing)
 zerox_unit_test(clock_test zerox::core zerox::testing)
+zerox_unit_test(field_type_test zerox::core zerox::testing)
 zerox_unit_test(commit_actions_test zerox::core zerox::testing)
 zerox_unit_test(describe_test zerox::core zerox::testing)
 zerox_unit_test(load_options_test zerox::core zerox::testing)
