@@ -1,6 +1,6 @@
 #pragma once
 
-#include <asio.hpp>
+#include <boost/asio.hpp>
 
 #include <cstddef>
 #include <expected>
@@ -23,7 +23,7 @@ namespace zerox::app {
 // becomes Error{storage, "", "job: <what>"}. The set of running jobs is behind one mutex.
 class Job_runner {
 public:
-    explicit Job_runner(asio::any_io_executor executor) : m_executor(std::move(executor)) {}
+    explicit Job_runner(boost::asio::any_io_executor executor) : m_executor(std::move(executor)) {}
 
     Job_runner(const Job_runner&) = delete;
     Job_runner& operator=(const Job_runner&) = delete;
@@ -47,7 +47,7 @@ public:
         if (cancel.stop_possible()) {
             stopper = std::make_unique<std::stop_callback<decltype(bridge)>>(cancel, std::move(bridge));
         }
-        asio::post(m_executor, [source, stopper = std::move(stopper), work = std::move(work),
+        boost::asio::post(m_executor, [source, stopper = std::move(stopper), work = std::move(work),
                                 done = std::move(done), this]() {
             std::expected<Result, zerox::core::Error> result;
             try {
@@ -83,7 +83,7 @@ public:
 private:
     mutable std::mutex m_mutex;
     std::set<std::shared_ptr<std::stop_source>> m_jobs;
-    asio::any_io_executor m_executor;
+    boost::asio::any_io_executor m_executor;
 };
 
 }  // namespace zerox::app

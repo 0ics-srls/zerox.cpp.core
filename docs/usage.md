@@ -144,10 +144,10 @@ zerox::app::log_event(**log, spdlog::level::info, "app_opened", {{"version", "1.
 ## 9. Jobs
 
 ```cpp
-#include <asio.hpp>                 // the whole of Asio: <asio/thread_pool.hpp> alone misses <exception> in 1.40
+#include <boost/asio.hpp>
 #include <zerox/app/job_runner.hpp>
 
-asio::thread_pool pool(4);
+boost::asio::thread_pool pool(4);
 zerox::app::Job_runner jobs(pool.get_executor());
 std::stop_source cancel;
 jobs.start<double>(cancel.get_token(),

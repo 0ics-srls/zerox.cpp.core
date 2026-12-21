@@ -17,17 +17,20 @@ foreach(gtest_target gtest gtest_main gmock gmock_main)
     target_compile_options(${gtest_target} PRIVATE $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-character-conversion>)
 endforeach()
 
-# Boost.PFR boost-1.88.0 (BSL-1.0) — a struct's members and their names.
-# SOURCE_SUBDIR no-cmake so its own CMakeLists is NOT added.
-FetchContent_Declare(boost_pfr
-    GIT_REPOSITORY https://github.com/boostorg/pfr.git
-    GIT_TAG boost-1.88.0
-    GIT_SHALLOW TRUE
-    SOURCE_SUBDIR no-cmake
+# Boost 1.93.0 (BSL-1.0) — the CMake release of Boost, fetched once: Boost.PFR (a struct's members and
+# their names), Boost.Asio (the executor of jobs), Boost.DLL (the executable's path), Boost.Process and
+# Boost.Nowide (the environment, running a program, paths). One Asio for Boost.Process and the jobs.
+# The std::filesystem variants of Process and DLL: no Boost.Filesystem.
+set(BOOST_INCLUDE_LIBRARIES "pfr;asio;dll;process;nowide" CACHE STRING "")
+set(BOOST_PROCESS_USE_STD_FS ON CACHE BOOL "")
+set(BOOST_DLL_USE_STD_FS ON CACHE BOOL "")
+FetchContent_Declare(Boost
+    URL https://github.com/boostorg/boost/releases/download/boost-1.93.0/boost-1.93.0-cmake.tar.xz
+    URL_HASH SHA256=86e28244650fe9204838a7e74fd08e3a31ba4913cafe9cd9e4da30fa192646e5
+    SYSTEM
+    EXCLUDE_FROM_ALL
 )
-FetchContent_MakeAvailable(boost_pfr)
-add_library(boost_pfr INTERFACE)
-target_include_directories(boost_pfr SYSTEM INTERFACE ${boost_pfr_SOURCE_DIR}/include)
+FetchContent_MakeAvailable(Boost)
 
 # magic_enum v0.9.8 (MIT) — an enum by its declared name
 FetchContent_Declare(magic_enum
@@ -95,17 +98,6 @@ FetchContent_Declare(sigslot
 )
 FetchContent_MakeAvailable(sigslot)
 
-# Asio 1.40.0 standalone (BSL-1.0) — the executor of jobs: thread_pool, io_context, post, any_io_executor.
-FetchContent_Declare(asio
-    GIT_REPOSITORY https://github.com/chriskohlhoff/asio.git
-    GIT_TAG asio-1-40-0
-    GIT_SHALLOW TRUE
-    SYSTEM
-)
-FetchContent_MakeAvailable(asio)
-add_library(asio INTERFACE)
-target_include_directories(asio SYSTEM INTERFACE ${asio_SOURCE_DIR}/asio/include)
-target_compile_definitions(asio INTERFACE ASIO_STANDALONE ASIO_NO_DEPRECATED)
 
 # Google Benchmark v1.9.5 (Apache-2.0) — the DEV benchmarks: they measure and report, nothing asserts on time.
 # Fetched only when ZEROX_DEV_BENCH is on (the bench preset): the other builds do not carry it.

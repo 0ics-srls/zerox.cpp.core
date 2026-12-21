@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <asio.hpp>
+#include <boost/asio.hpp>
 
 #include <expected>
 #include <functional>
@@ -24,7 +24,7 @@ using Work = std::function<std::expected<int, Error>(std::stop_token)>;
 using Done = std::function<void(std::expected<int, Error>)>;
 
 TEST(JobRunnerTest, AStartedJobRunsOnlyWhenTheExecutorRunsAndDoneGetsItsValue) {
-    asio::io_context io;
+    boost::asio::io_context io;
     Job_runner runner{io.get_executor()};
     bool ran = false;
     std::optional<std::expected<int, Error>> got;
@@ -48,7 +48,7 @@ TEST(JobRunnerTest, AStartedJobRunsOnlyWhenTheExecutorRunsAndDoneGetsItsValue) {
 }
 
 TEST(JobRunnerTest, TheCallersCancelBeforeTheRunReachesTheWorkAsAStopRequest) {
-    asio::io_context io;
+    boost::asio::io_context io;
     Job_runner runner{io.get_executor()};
     std::stop_source source;
     std::optional<Error_code> got;
@@ -73,7 +73,7 @@ TEST(JobRunnerTest, TheCallersCancelBeforeTheRunReachesTheWorkAsAStopRequest) {
 }
 
 TEST(JobRunnerTest, StopAllReachesEveryRunningJobAsAStopRequest) {
-    asio::io_context io;
+    boost::asio::io_context io;
     Job_runner runner{io.get_executor()};
     int stopped = 0;
     const Work work = [&stopped](std::stop_token cancel) -> std::expected<int, Error> {
@@ -94,7 +94,7 @@ TEST(JobRunnerTest, StopAllReachesEveryRunningJobAsAStopRequest) {
 }
 
 TEST(JobRunnerTest, ProgressReportedByTheWorkReachesTheCallersCallbackInOrder) {
-    asio::io_context io;
+    boost::asio::io_context io;
     Job_runner runner{io.get_executor()};
     std::vector<double> reported;
     const Progress progress{[&reported](double percent) { reported.push_back(percent); }};
@@ -114,7 +114,7 @@ TEST(JobRunnerTest, ProgressReportedByTheWorkReachesTheCallersCallbackInOrder) {
 }
 
 TEST(JobRunnerTest, AWorkThatThrowsGivesDoneAStorageErrorAndNothingEscapesTheExecutor) {
-    asio::io_context io;
+    boost::asio::io_context io;
     Job_runner runner{io.get_executor()};
     std::optional<std::expected<int, Error>> got;
     const Work work = [](std::stop_token) -> std::expected<int, Error> {
