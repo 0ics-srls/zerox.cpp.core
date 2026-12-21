@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -19,7 +20,9 @@ using zerox::core::Id;
 using zerox::core::Utc_time;
 using zerox::facade::from_c;
 using zerox::facade::to_c;
+using zerox::testing::a_recording;
 using zerox::testing::a_session;
+using zerox::testing::Recording;
 using zerox::testing::Session;
 using zerox::testing::Tip_shape;
 
@@ -57,6 +60,33 @@ struct session_c {
     optional_double_c score = {};
     optional_name_c note = {};
     optional_tip_c tip = {};
+};
+
+// The C side of a blob: a fixed buffer of bytes and the count.
+struct bytes_c {
+    unsigned char data[32] = {};
+    size_t size = 0;
+};
+struct optional_bytes_c {
+    bool has_value = false;
+    bytes_c value = {};
+};
+struct recording_c {
+    int64_t id = 0;
+    int64_t length = 0;
+    bytes_c data = {};
+    optional_int_c pause = {};
+    optional_bytes_c thumbnail = {};
+};
+
+// A record with a floating duration: the conversion needs PFR only, no Describe.
+struct Span_record {
+    Id id;
+    std::chrono::duration<double> span;
+};
+struct span_c {
+    int64_t id = 0;
+    double span = 0.0;
 };
 
 // 2026-12-21T10:30:00.123456Z, the microseconds since 1970-01-01T00:00:00Z.
@@ -162,6 +192,62 @@ TEST(CConvertTest, UtcTimeIsTheMicrosecondsSince1970Utc) {
     const auto back = from_c<Session>(row);
     ASSERT_TRUE(back.has_value());
     EXPECT_EQ(back->started, session.started);
+}
+
+TEST(CConvertTest, RecordingRoundTripsThroughTheCRow) {
+    const Recording recording = a_recording();
+    const recording_c row = to_c<Recording, recording_c>(recording);
+    EXPECT_EQ(row.id, recording.id.value);
+    EXPECT_EQ(row.length, 1500);
+    EXPECT_EQ(row.data.size, 2);
+    EXPECT_EQ(row.data.data[0], 0x00);
+    EXPECT_EQ(row.data.data[1], 0xFF);
+    ASSERT_TRUE(row.pause.has_value);
+    EXPECT_EQ(row.pause.value, 250);
+    ASSERT_TRUE(row.thumbnail.has_value);
+    EXPECT_EQ(row.thumbnail.value.size, 2);
+    EXPECT_EQ(row.thumbnail.value.data[0], 0x89);
+    EXPECT_EQ(row.thumbnail.value.data[1], 0x50);
+
+    const auto back = from_c<Recording>(row);
+    ASSERT_TRUE(back.has_value());
+    const Recording& got = *back;
+    EXPECT_EQ(got.id, recording.id);
+    EXPECT_EQ(got.length, recording.length);
+    EXPECT_EQ(got.data, recording.data);
+    EXPECT_EQ(got.pause, recording.pause);
+    EXPECT_EQ(got.thumbnail, recording.thumbnail);
+}
+
+TEST(CConvertTest, ABlobLargerThanTheBufferKeepsItsWholeSizeInTheCRow) {
+    Recording recording = a_recording();
+    recording.data.resize(40);
+    for (std::size_t i = 0; i < recording.data.size(); ++i) {
+        recording.data[i] = static_cast<std::byte>(i);
+    }
+    const recording_c row = to_c<Recording, recording_c>(recording);
+    EXPECT_EQ(row.data.size, 40);
+    for (std::size_t i = 0; i < 32; ++i) {
+        EXPECT_EQ(row.data.data[i], static_cast<unsigned char>(i));
+    }
+}
+
+TEST(CConvertTest, ACSizeBeyondTheBufferIsInvalidNamingTheMember) {
+    recording_c row = to_c<Recording, recording_c>(a_recording());
+    row.data.size = 33;
+    const auto back = from_c<Recording>(row);
+    ASSERT_FALSE(back.has_value());
+    EXPECT_EQ(back.error().code, Error_code::invalid);
+    EXPECT_EQ(back.error().field, "data");
+}
+
+TEST(CConvertTest, AFloatingDurationIsADoubleCount) {
+    const Span_record record{Id{4}, std::chrono::duration<double>{0.25}};
+    const span_c row = to_c<Span_record, span_c>(record);
+    EXPECT_DOUBLE_EQ(row.span, 0.25);
+    const auto back = from_c<Span_record>(row);
+    ASSERT_TRUE(back.has_value());
+    EXPECT_EQ(back->span, record.span);
 }
 
 }  // namespace

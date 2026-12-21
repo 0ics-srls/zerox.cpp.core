@@ -3,9 +3,11 @@
 // The one place C ⇄ record: the conversions are derived by member name from PFR, never written per
 // type. By member: Id ⇄ int64_t; int64_t ⇄ int64_t; bool ⇄ bool; double ⇄ double; std::string ⇄ any
 // C struct with a char text[N] member; Utc_time ⇄ int64_t microseconds since 1970 UTC; enum ⇄ the C
-// enum by position; optional<M> ⇄ a C struct with has_value and the inner member's C type. The shape
-// is checked at compile time: same member count, same names in order, and every C enumerator's name
-// ends with the core enumerator's name upper-cased.
+// enum by position; optional<M> ⇄ a C struct with has_value and the inner member's C type;
+// duration ⇄ its count (int64_t for an integral Rep, double for a floating one); Bytes ⇄ a C struct
+// with an unsigned char data[N] buffer and a size. The shape is checked at compile time: same member
+// count, same names in order, and every C enumerator's name ends with the core enumerator's name
+// upper-cased.
 
 #include <boost/pfr.hpp>
 #include <magic_enum/magic_enum.hpp>
@@ -22,6 +24,7 @@
 #include <type_traits>
 #include <utility>
 
+#include <zerox/core/bytes.hpp>
 #include <zerox/core/error.hpp>
 #include <zerox/core/id.hpp>
 #include <zerox/core/utc_time.hpp>
@@ -41,6 +44,17 @@ concept C_optional = requires(C c) {
     { c.has_value } -> std::convertible_to<bool>;
     c.value;
 };
+
+// A C struct that carries bytes in a fixed buffer: data is the buffer, its size the capacity; size
+// the count.
+template <class C>
+concept C_bytes =
+    std::is_array_v<std::remove_cvref_t<decltype(std::declval<C&>().data)>> &&
+    std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_cvref_t<decltype(std::declval<C&>().data)>>>,
+                   unsigned char> &&
+    requires(C c) {
+        { c.size } -> std::convertible_to<std::size_t>;
+    };
 
 // A C caller may put any integer in a C enum, and loading one that holds a value outside its declared set
 // is undefined: its bytes are read as the integer they are, and the caller checks the range.
@@ -62,6 +76,11 @@ template <class>
 struct is_optional : std::false_type {};
 template <class T>
 struct is_optional<std::optional<T>> : std::true_type {};
+
+template <class>
+struct is_duration : std::false_type {};
+template <class Rep, class Period>
+struct is_duration<std::chrono::duration<Rep, Period>> : std::true_type {};
 
 consteval std::string uppercased(std::string_view name) {
     std::string made;
@@ -109,7 +128,8 @@ consteval bool shape_matches() {
 
 // Id ⇄ int64_t, int64_t ⇄ int64_t, bool ⇄ bool, double ⇄ double, std::string ⇄ the C name struct
 // (truncated, its end inside the buffer), Utc_time ⇄ int64_t microseconds since 1970 UTC, enum ⇄ the
-// C enum by position, optional<M> ⇄ the C optional (has_value, then the inner member).
+// C enum by position, optional<M> ⇄ the C optional (has_value, then the inner member), duration ⇄ its
+// count, Bytes ⇄ the C blob struct (at most N bytes copied, size the whole count — snprintf's rule).
 template <class M, class C>
 [[nodiscard]] C to_c_member(const M& value) {
     if constexpr (std::is_same_v<M, zerox::core::Id>) {
@@ -130,6 +150,19 @@ template <class M, class C>
     } else if constexpr (std::is_enum_v<M>) {
         static_assert(enum_names_match<M, C>(), "the C enum's names must end with the core's, upper-cased");
         return static_cast<C>(magic_enum::enum_index(value).value_or(0));
+    } else if constexpr (is_duration<M>::value) {
+        return static_cast<C>(value.count());
+    } else if constexpr (std::is_same_v<M, zerox::core::Bytes>) {
+        static_assert(C_bytes<C>, "the C blob member is a struct with an unsigned char data[N] buffer and a size");
+        constexpr std::size_t buffer =
+            sizeof(std::remove_reference_t<decltype(std::declval<C&>().data)>);
+        C made{};
+        const std::size_t shown = std::min(value.size(), buffer);
+        for (std::size_t i = 0; i < shown; ++i) {
+            made.data[i] = static_cast<unsigned char>(value[i]);
+        }
+        made.size = value.size();
+        return made;
     } else if constexpr (is_optional<M>::value) {
         static_assert(C_optional<C>, "the C optional member is a struct with has_value and value");
         using Inner = typename M::value_type;
@@ -180,6 +213,22 @@ template <class M, class C>
                 zerox::core::Error{zerox::core::Error_code::invalid, std::string(field), "outside the declared set"});
         }
         return static_cast<M>(raw);
+    } else if constexpr (is_duration<M>::value) {
+        return M{static_cast<typename M::rep>(value)};
+    } else if constexpr (std::is_same_v<M, zerox::core::Bytes>) {
+        static_assert(C_bytes<C>, "the C blob member is a struct with an unsigned char data[N] buffer and a size");
+        constexpr std::size_t buffer =
+            sizeof(std::remove_reference_t<decltype(std::declval<C&>().data)>);
+        if (value.size > buffer) {
+            return std::unexpected(zerox::core::Error{zerox::core::Error_code::invalid, std::string(field),
+                                                      "size beyond the buffer"});
+        }
+        zerox::core::Bytes bytes;
+        bytes.reserve(value.size);
+        for (std::size_t i = 0; i < value.size; ++i) {
+            bytes.push_back(static_cast<std::byte>(value.data[i]));
+        }
+        return bytes;
     } else if constexpr (is_optional<M>::value) {
         static_assert(C_optional<C>, "the C optional member is a struct with has_value and value");
         if (!value.has_value) {
