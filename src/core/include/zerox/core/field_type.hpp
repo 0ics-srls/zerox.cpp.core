@@ -17,6 +17,9 @@
 
 #include <date/date.h>
 
+#include <boost/algorithm/hex.hpp>
+
+#include <zerox/core/bytes.hpp>
 #include <zerox/core/error.hpp>
 #include <zerox/core/id.hpp>
 #include <zerox/core/utc_time.hpp>
@@ -36,13 +39,13 @@ enum class Operator {
     ends_with
 };
 
-// Where a member's value lives in the database: SQLite's three storage classes; its NULL is Value's
+// Where a member's value lives in the database: SQLite's four storage classes; its NULL is Value's
 // monostate. A closed set is an enum, never strings.
-enum class Storage { integer, real, text };
+enum class Storage { integer, real, text, blob };
 
-// The stored form of a member: SQLite's own (NULL, INTEGER, REAL, TEXT). Every member type stores as
-// one of them, so the in-memory apply and the SQL compare the same rows.
-using Value = std::variant<std::monostate, std::int64_t, double, std::string>;
+// The stored form of a member: SQLite's own (NULL, INTEGER, REAL, TEXT, BLOB). Every member type
+// stores as one of them, so the in-memory apply and the SQL compare the same rows.
+using Value = std::variant<std::monostate, std::int64_t, double, std::string, Bytes>;
 
 namespace detail {
 
@@ -50,7 +53,7 @@ namespace detail {
     return Error{Error_code::invalid, std::string(field), std::string(message)};
 }
 
-// SQLite's ordering of storage classes: NULL first, then numbers, then text.
+// SQLite's ordering of storage classes: NULL first, then numbers, then text, then blobs.
 [[nodiscard]] inline int storage_rank(const Value& value) {
     return std::visit(
         [](const auto& v) -> int {
@@ -59,6 +62,8 @@ namespace detail {
                 return 0;
             } else if constexpr (std::is_same_v<V, std::string>) {
                 return 2;
+            } else if constexpr (std::is_same_v<V, Bytes>) {
+                return 3;
             } else {
                 return 1;
             }
@@ -318,6 +323,41 @@ struct Field_type<std::chrono::duration<Rep, Period>> {
     }
 };
 
+// Raw bytes: SQLite's BLOB. Their JSON and text form is a string of hex digits, two per byte,
+// either case, "" the empty blob — SQLite's own text form of a blob (hex(), X'…').
+template <>
+struct Field_type<Bytes> {
+    static constexpr Storage storage = Storage::blob;
+    static constexpr bool nullable = false;
+    static constexpr bool json_is_string = true;
+    [[nodiscard]] static Value stored(const Bytes& member) { return Value{member}; }
+    [[nodiscard]] static std::expected<Bytes, Error> from_stored(std::string_view field,
+                                                                 const Value& stored) {
+        const auto* blob = std::get_if<Bytes>(&stored);
+        if (blob == nullptr) {
+            return std::unexpected(detail::invalid(field, "not a blob"));
+        }
+        return *blob;
+    }
+    [[nodiscard]] static std::expected<Value, Error> from_json(std::string_view field,
+                                                               const nlohmann::json& json) {
+        if (!json.is_string()) {
+            return std::unexpected(detail::invalid(field, "expected hex digits"));
+        }
+        try {
+            const std::string decoded = boost::algorithm::unhex(json.get<std::string>());
+            Bytes bytes;
+            bytes.reserve(decoded.size());
+            for (const char c : decoded) {
+                bytes.push_back(static_cast<std::byte>(static_cast<unsigned char>(c)));
+            }
+            return Value{std::move(bytes)};
+        } catch (const boost::algorithm::hex_decode_error&) {
+            return std::unexpected(detail::invalid(field, "expected hex digits"));
+        }
+    }
+};
+
 template <class M>
 struct Field_type<std::optional<M>> {
     static constexpr Storage storage = Field_type<M>::storage;
@@ -394,6 +434,13 @@ template <Field_member M>
                 const double l_number = static_cast<double>(l);
                 const double r_number = static_cast<double>(r);
                 return l_number < r_number ? -1 : (r_number < l_number ? 1 : 0);
+            }
+            if constexpr (std::is_same_v<L, Bytes> && std::is_same_v<R, Bytes>) {
+                // SQLite's blob order: byte by byte as unsigned values, and a blob that is the
+                // start of a longer one comes first (memcmp, then length) — the vector's own
+                // three-way comparison over std::byte, which compares unsigned.
+                const auto order = l <=> r;
+                return order < 0 ? -1 : (order == 0 ? 0 : 1);
             }
             // Two monostates, and the pairs of different classes the rank check keeps apart: equal.
             return 0;

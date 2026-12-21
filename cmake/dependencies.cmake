@@ -21,7 +21,7 @@ endforeach()
 # their names), Boost.Asio (the executor of jobs), Boost.DLL (the executable's path), Boost.Process and
 # Boost.Nowide (the environment, running a program, paths). One Asio for Boost.Process and the jobs.
 # The std::filesystem variants of Process and DLL: no Boost.Filesystem.
-set(BOOST_INCLUDE_LIBRARIES "pfr;asio;dll;process;nowide" CACHE STRING "")
+set(BOOST_INCLUDE_LIBRARIES "pfr;asio;dll;process;nowide;algorithm" CACHE STRING "")
 set(BOOST_PROCESS_USE_STD_FS ON CACHE BOOL "")
 set(BOOST_DLL_USE_STD_FS ON CACHE BOOL "")
 FetchContent_Declare(Boost

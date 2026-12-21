@@ -3,6 +3,7 @@
 // Valid sample rows from standard(); the test overrides the one value it cares about on the returned row.
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -34,6 +35,30 @@ inline Session a_session(Id player) {
     auto session = zerox::core::Describe<Session>::standard();
     session.player = player;
     return session;
+}
+
+inline Recording a_recording() {
+    auto recording = zerox::core::Describe<Recording>::standard();
+    recording.length = std::chrono::milliseconds{1500};
+    recording.data = zerox::core::Bytes{std::byte{0x00}, std::byte{0xFF}};
+    recording.pause = std::chrono::milliseconds{250};
+    recording.thumbnail = zerox::core::Bytes{std::byte{0x89}, std::byte{0x50}};
+    return recording;
+}
+
+// The four recordings the blob query and sort tests compare against: ids 1-4 with data {0x02},
+// {0x01, 0x00}, {0x00, 0xFF}, {0x01} — every order of three bytes tells them apart.
+[[nodiscard]] inline std::vector<Recording> recordings_for_queries() {
+    const auto row = [](Id id, zerox::core::Bytes data) {
+        Recording recording = a_recording();
+        recording.id = id;
+        recording.data = std::move(data);
+        return recording;
+    };
+    return {row(Id{1}, zerox::core::Bytes{std::byte{0x02}}),
+            row(Id{2}, zerox::core::Bytes{std::byte{0x01}, std::byte{0x00}}),
+            row(Id{3}, zerox::core::Bytes{std::byte{0x00}, std::byte{0xFF}}),
+            row(Id{4}, zerox::core::Bytes{std::byte{0x01}})};
 }
 
 // The four sessions the query tests compare against: ids 1-4 of player 7, over one day

@@ -23,12 +23,14 @@ using zerox::core::Id;
 using zerox::core::Junction;
 using zerox::core::Load_options;
 using zerox::core::Operator;
+using zerox::testing::Recording;
 using zerox::testing::Session;
 using zerox::testing::Tip_shape;
 using zerox::core::parse_load_options;
 using zerox::core::validate;
 using zerox::testing::a_cue;
 using zerox::testing::a_session;
+using zerox::testing::recordings_for_queries;
 
 // Five rows, id order; mass 0.60 is shared by ids 2 and 5 to exercise a second sort key.
 std::vector<Cue> make_rows() {
@@ -504,6 +506,40 @@ TEST(LoadOptionsTest, ApplySessionFiltersAndSortsBooleansAndInstants) {
               (std::vector<std::int64_t>{4, 3, 2, 1}));
     EXPECT_EQ(session_ids_for(R"({"sort":[{"selector":"finished"}]})"),
               (std::vector<std::int64_t>{2, 4, 1, 3}));
+}
+
+std::vector<std::int64_t> recording_ids_for(std::string_view query) {
+    auto options = parse_load_options<Recording>(query);
+    EXPECT_TRUE(options.has_value()) << query;
+    if (!options.has_value()) {
+        return {};
+    }
+    auto result = zerox::core::apply<Recording>(recordings_for_queries(), *options);
+    EXPECT_TRUE(result.has_value()) << query;
+    if (!result.has_value()) {
+        return {};
+    }
+    std::vector<std::int64_t> ids;
+    for (const auto& recording : result->rows) {
+        ids.push_back(recording.id.value);
+    }
+    return ids;
+}
+
+TEST(LoadOptionsTest, ABlobConditionReadsHexAndApplyFindsTheRow) {
+    EXPECT_EQ(recording_ids_for(R"({"filter":["data","=","00FF"]})"), (std::vector<std::int64_t>{3}));
+}
+
+TEST(LoadOptionsTest, ATextOperatorOnABlobMemberIsInvalid) {
+    auto options = parse_load_options<Recording>(R"({"filter":["data","contains","00"]})");
+    ASSERT_FALSE(options.has_value());
+    EXPECT_EQ(options.error().code, Error_code::invalid);
+    EXPECT_EQ(options.error().field, "data");
+}
+
+TEST(LoadOptionsTest, SortingByABlobFollowsSqlitesOrder) {
+    EXPECT_EQ(recording_ids_for(R"({"sort":[{"selector":"data"}]})"),
+              (std::vector<std::int64_t>{3, 4, 2, 1}));
 }
 
 }  // namespace

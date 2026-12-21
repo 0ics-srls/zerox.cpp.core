@@ -274,6 +274,8 @@ bool value_matches_member(const Value& value) {
         return std::holds_alternative<std::int64_t>(value);
     } else if constexpr (Field_type<Member>::storage == Storage::real) {
         return std::holds_alternative<double>(value);
+    } else if constexpr (Field_type<Member>::storage == Storage::blob) {
+        return std::holds_alternative<Bytes>(value);
     } else {
         if (!std::holds_alternative<std::string>(value)) {
             return false;

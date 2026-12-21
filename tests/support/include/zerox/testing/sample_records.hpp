@@ -4,10 +4,12 @@
 // that references it, and the row that names the current pair. Their standard rows are inline.
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 
+#include <zerox/core/bytes.hpp>
 #include <zerox/core/describe.hpp>
 #include <zerox/core/id.hpp>
 #include <zerox/core/utc_time.hpp>
@@ -56,6 +58,15 @@ struct Session {
     std::optional<double> score;
     std::optional<std::string> note;
     std::optional<Tip_shape> tip;
+};
+
+// A sample record with a duration and a blob, each also optional.
+struct Recording {
+    zerox::core::Id id;
+    std::chrono::milliseconds length{0};
+    zerox::core::Bytes data;
+    std::optional<std::chrono::milliseconds> pause;
+    std::optional<zerox::core::Bytes> thumbnail;
 };
 
 }  // namespace zerox::testing
@@ -125,5 +136,21 @@ struct zerox::core::Describe<zerox::testing::Session> {
         return zerox::testing::Session{zerox::core::Id{}, zerox::core::Id{1}, std::nullopt, 0, false,
                                        zerox::core::Utc_time{}, std::nullopt, std::nullopt, std::nullopt,
                                        std::nullopt};
+    }
+};
+
+template <>
+struct zerox::core::Describe<zerox::testing::Recording> {
+    static constexpr std::string_view table = "Recording";
+    static constexpr std::array fields{
+        zerox::core::Field{"Identificativo"},
+        zerox::core::Field{"Durata"},
+        zerox::core::Field{"Dati"},
+        zerox::core::Field{"Pausa"},
+        zerox::core::Field{"Anteprima"},
+    };
+    static zerox::testing::Recording standard() {
+        return zerox::testing::Recording{zerox::core::Id{}, std::chrono::milliseconds{0},
+                                         zerox::core::Bytes{}, std::nullopt, std::nullopt};
     }
 };

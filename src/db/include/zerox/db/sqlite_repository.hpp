@@ -103,6 +103,13 @@ inline void bind_stored(SQLite::Statement& statement, int parameter, const zerox
             using Member = std::remove_cvref_t<V>;
             if constexpr (std::is_same_v<Member, std::monostate>) {
                 statement.bind(parameter, nullptr, 0);
+            } else if constexpr (std::is_same_v<Member, zerox::core::Bytes>) {
+                // A blob binds as a pointer with its size; an empty blob binds a non-null pointer
+                // with size 0, because SQLite binds a null pointer as NULL and an empty blob is
+                // not NULL.
+                const void* data = v.empty() ? static_cast<const void*>("")
+                                             : static_cast<const void*>(v.data());
+                statement.bind(parameter, data, static_cast<int>(v.size()));
             } else {
                 statement.bind(parameter, v);
             }

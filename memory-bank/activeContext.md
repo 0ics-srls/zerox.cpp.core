@@ -1,7 +1,7 @@
 §MBEL:5.0
 
 [FOCUS]
-@task::04-settings-log-jobs-field-types in esecuzione{blocchi 1-2/9✓{from_text+json_is_string; Field_type<duration>}; regression unit 121✓}
+@task::04-settings-log-jobs-field-types in esecuzione{blocchi 1-3/9✓{from_text+json_is_string; Field_type<duration>; Bytes/blob+Recording}; regression unit 130✓}
 @done::03-field-types✓{int64, bool, Utc_time, optional through Field_type; 229/229 debug+asan macOS; Linux not run (Docker disk full)}
 @progress::piano completo✓{b01 la tabella+Value+compare_stored; b02 query via Field_type; b03 repository via Field_type+IS NULL/IS NOT NULL; b04 C door: int64/bool/Utc_time/optional; regression 229✓}
 @state::GROWING{no release, no tag until SimBi is done; the basics every project needs are complete, what SimBi finds missing is added; nothing app-specific}

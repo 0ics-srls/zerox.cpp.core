@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -16,6 +17,7 @@
 
 namespace {
 
+using zerox::core::Bytes;
 using zerox::core::compare_stored;
 using zerox::core::Described;
 using zerox::core::Error_code;
@@ -24,9 +26,11 @@ using zerox::core::Field_type;
 using zerox::core::from_text;
 using zerox::core::Id;
 using zerox::core::Operator;
+using zerox::core::order_stored;
 using zerox::core::Storage;
 using zerox::core::Utc_time;
 using zerox::core::Value;
+using zerox::testing::Recording;
 using zerox::testing::Session;
 using zerox::testing::Tip_shape;
 
@@ -357,6 +361,93 @@ TEST(FieldTypeTest, CompareStoredFollowsSqlite) {
     EXPECT_FALSE(compare_stored(null_value, Operator::not_equal, null_value));
     EXPECT_TRUE(compare_stored(seven, Operator::not_equal, null_value));
     EXPECT_FALSE(compare_stored(seven, Operator::equal, null_value));
+}
+
+static_assert(Field_member<Bytes>);
+static_assert(Described<Recording>);
+
+TEST(FieldTypeTest, BytesStorageIsBlob) {
+    EXPECT_EQ(Field_type<Bytes>::storage, Storage::blob);
+    EXPECT_FALSE(Field_type<Bytes>::nullable);
+    EXPECT_TRUE(Field_type<Bytes>::json_is_string);
+    EXPECT_TRUE(Field_type<std::optional<Bytes>>::nullable);
+}
+
+TEST(FieldTypeTest, BytesStoreAsThemselvesAndReadBack) {
+    const Bytes blob{std::byte{0x00}, std::byte{0xFF}};
+    EXPECT_EQ(Field_type<Bytes>::stored(blob), Value{blob});
+    EXPECT_EQ(round_trip(blob), blob);
+    const Bytes empty{};
+    EXPECT_EQ(Field_type<Bytes>::stored(empty), Value{empty});
+    auto read = Field_type<Bytes>::from_stored("data", Value{empty});
+    ASSERT_TRUE(read.has_value());
+    EXPECT_TRUE(read->empty());
+}
+
+TEST(FieldTypeTest, BytesFromStoredRefusesAText) {
+    auto as_text = Field_type<Bytes>::from_stored("data", Value{std::string{"00FF"}});
+    ASSERT_FALSE(as_text.has_value());
+    EXPECT_EQ(as_text.error().code, Error_code::invalid);
+    EXPECT_EQ(as_text.error().field, "data");
+}
+
+TEST(FieldTypeTest, BytesFromJsonAndFromTextReadHexDigits) {
+    for (const std::string hex : {"00ff", "00FF"}) {
+        auto read = Field_type<Bytes>::from_json("data", nlohmann::json(hex));
+        ASSERT_TRUE(read.has_value());
+        EXPECT_EQ(*read, (Value{Bytes{std::byte{0x00}, std::byte{0xFF}}}));
+    }
+    auto empty = Field_type<Bytes>::from_json("data", nlohmann::json(""));
+    ASSERT_TRUE(empty.has_value());
+    EXPECT_EQ(*empty, Value{Bytes{}});
+
+    for (const std::string bad : {"0", "zz", "0x00"}) {
+        auto read = Field_type<Bytes>::from_json("data", nlohmann::json(bad));
+        ASSERT_FALSE(read.has_value());
+        EXPECT_EQ(read.error().code, Error_code::invalid);
+        EXPECT_EQ(read.error().field, "data");
+        EXPECT_EQ(read.error().detail, "expected hex digits");
+    }
+    auto number = Field_type<Bytes>::from_json("data", nlohmann::json(42));
+    ASSERT_FALSE(number.has_value());
+    EXPECT_EQ(number.error().code, Error_code::invalid);
+    EXPECT_EQ(number.error().field, "data");
+    EXPECT_EQ(number.error().detail, "expected hex digits");
+
+    auto from_text_read = from_text<Bytes>("data", "0A");
+    ASSERT_TRUE(from_text_read.has_value());
+    EXPECT_EQ(*from_text_read, Value{Bytes{std::byte{0x0A}}});
+}
+
+TEST(FieldTypeTest, OrderStoredPutsBlobsAfterTextAndComparesThemByteByByte) {
+    const Value text{std::string{"zz"}};
+    const Value zero_bytes{Bytes{std::byte{0x00}}};
+    EXPECT_TRUE(order_stored(text, zero_bytes) < 0);
+
+    const Value one{Bytes{std::byte{0x01}}};
+    const Value one_zero{Bytes{std::byte{0x01}, std::byte{0x00}}};
+    const Value two{Bytes{std::byte{0x02}}};
+    EXPECT_TRUE(order_stored(one, one_zero) < 0);
+    EXPECT_TRUE(order_stored(one_zero, two) < 0);
+
+    const Value high{Bytes{std::byte{0x80}}};
+    const Value low{Bytes{std::byte{0x7F}}};
+    EXPECT_TRUE(order_stored(high, low) > 0);
+
+    EXPECT_EQ(order_stored(one, one), 0);
+}
+
+TEST(FieldTypeTest, CompareStoredOnBlobs) {
+    const Value one{Bytes{std::byte{0x01}}};
+    const Value two{Bytes{std::byte{0x02}}};
+    EXPECT_TRUE(compare_stored(one, Operator::equal, one));
+    EXPECT_TRUE(compare_stored(one, Operator::not_equal, two));
+    EXPECT_TRUE(compare_stored(one, Operator::less, two));
+
+    const Value null_value{std::monostate{}};
+    EXPECT_FALSE(compare_stored(null_value, Operator::equal, one));
+    EXPECT_FALSE(compare_stored(null_value, Operator::not_equal, one));
+    EXPECT_FALSE(compare_stored(one, Operator::contains, one));
 }
 
 }  // namespace
