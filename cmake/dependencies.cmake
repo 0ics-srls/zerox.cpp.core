@@ -54,22 +54,28 @@ FetchContent_Declare(magic_enum
 )
 FetchContent_MakeAvailable(magic_enum)
 
-# SQLite: the Apple SDK's system library. find_package is NOT used: CMake 4.3+ marks its old target
-# name SQLite::SQLite3 deprecated, and SQLiteCpp 3.4.0 links exactly that name — a warning on every
-# configure. The same library is declared here once, under the name SQLiteCpp expects, without the mark.
-find_path(ZEROX_SQLITE3_INCLUDE_DIR sqlite3.h REQUIRED)
-find_library(ZEROX_SQLITE3_LIBRARY NAMES sqlite3 REQUIRED)
-add_library(SQLite::SQLite3 UNKNOWN IMPORTED)
-set_target_properties(SQLite::SQLite3 PROPERTIES
-    IMPORTED_LOCATION "${ZEROX_SQLITE3_LIBRARY}"
-    INTERFACE_INCLUDE_DIRECTORIES "${ZEROX_SQLITE3_INCLUDE_DIR}")
+if(APPLE)
+    # Apple: the SDK's system SQLite. find_package is NOT used: CMake 4.3+ marks its old target
+    # name SQLite::SQLite3 deprecated, and SQLiteCpp 3.4.0 links exactly that name — a warning on every
+    # configure. The same library is declared here once, under the name SQLiteCpp expects, without the mark.
+    find_path(ZEROX_SQLITE3_INCLUDE_DIR sqlite3.h REQUIRED)
+    find_library(ZEROX_SQLITE3_LIBRARY NAMES sqlite3 REQUIRED)
+    add_library(SQLite::SQLite3 UNKNOWN IMPORTED)
+    set_target_properties(SQLite::SQLite3 PROPERTIES
+        IMPORTED_LOCATION "${ZEROX_SQLITE3_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${ZEROX_SQLITE3_INCLUDE_DIR}")
+    set(SQLITECPP_INTERNAL_SQLITE OFF)
+else()
+    # Every other system: the SQLite SQLiteCpp bundles — it builds and links it and gives its include
+    # directory, so nothing is found on the system and none is required.
+    set(SQLITECPP_INTERNAL_SQLITE ON)
+endif()
+set(SQLITECPP_FIND_SQLITE OFF)
+# Extension loading is left out on every system (and the library loads none).
+set(SQLITE_OMIT_LOAD_EXTENSION ON)
 
 # SQLiteCpp 3.4.0 (MIT) — the C++ wrapper of SQLite: database, statements, RAII transactions.
-# On the system SQLite declared above, without its own lint, examples and tests.
-set(SQLITECPP_INTERNAL_SQLITE OFF)
-set(SQLITECPP_FIND_SQLITE OFF)
-# The Apple SDK's SQLite has no extension loading (and the nucleus loads none).
-set(SQLITE_OMIT_LOAD_EXTENSION ON)
+# Without its own lint, examples and tests.
 set(SQLITECPP_RUN_CPPLINT OFF)
 set(SQLITECPP_RUN_CPPCHECK OFF)
 set(SQLITECPP_BUILD_EXAMPLES OFF)
