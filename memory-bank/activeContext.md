@@ -2,8 +2,9 @@
 
 [FOCUS]
 @state::EXECUTE{02-linux, tasks/02-linux/plan.md, 5 blocks step; v0.1.0 released}
-@plan::tasks/02-linux/plan.md{one Boost 1.93 (pfr, asio, dll, process, nowide)+PlatformFolders 4.3.0; SQLite bundled outside Apple; run_program for CLI tests; Linux toolchain in Docker+CI}
+@plan::tasks/02-linux/plan.md{one Boost 1.93✓+PlatformFolders 4.3.0✓; ?SQLite bundled outside Apple; ?run_program for CLI tests; ?Linux toolchain in Docker+CI}
 @b01::one-boost✓{dependencies.cmake: FetchContent Boost 1.93.0 cmake tarball SHA256 pinned SYSTEM EXCLUDE_FROM_ALL, BOOST_INCLUDE_LIBRARIES "pfr;asio;dll;process;nowide"+STD_FS ON; zerox_core/facade→Boost::pfr, zerox_app→Boost::asio; job_runner+test <boost/asio.hpp>; README/docs updated; grep boost_pfr|ASIO_STANDALONE vuoto; gate 0+ast-grep 0; ctest all 192✓; asan 192✓}
+@b02::bootstrap-librerie✓{PlatformFolders 4.3.0 tag SYSTEM{PLATFORMFOLDERS_BUILD_TESTING/ENABLE_INSTALL/BUILD_SHARED_LIBS OFF}; zerox_app PRIVATE Boost::dll+process+sago::platform_folders; bootstrap.cpp: boost::dll::program_location(error)+getDataHome()+environment::current().string(){header <platform_folders.h>, dir sago/}; system headers+PATH_MAX+getenv("HOME") via; bootstrap_test: data_dir==getDataHome()/bootstrap_test + TheEnvironmentLayerReadsTheProcesssVariables{nowide::setenv→environment+Log_level::debug}; grep crt_externs|_NSGet|PATH_MAX vuoto; ctest bootstrap 5✓, all 193✓}
 @branch::main
 
 [DECISIONS]

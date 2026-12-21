@@ -32,6 +32,19 @@ FetchContent_Declare(Boost
 )
 FetchContent_MakeAvailable(Boost)
 
+# PlatformFolders 4.3.0 (MIT) — the data folder of each system: getDataHome() is macOS
+# ~/Library/Application Support, Linux $XDG_DATA_HOME or ~/.local/share, Windows %APPDATA%.
+set(PLATFORMFOLDERS_BUILD_TESTING OFF)
+set(PLATFORMFOLDERS_ENABLE_INSTALL OFF)
+set(PLATFORMFOLDERS_BUILD_SHARED_LIBS OFF)
+FetchContent_Declare(platform_folders
+    GIT_REPOSITORY https://github.com/sago007/PlatformFolders.git
+    GIT_TAG 4.3.0
+    GIT_SHALLOW TRUE
+    SYSTEM
+)
+FetchContent_MakeAvailable(platform_folders)
+
 # magic_enum v0.9.8 (MIT) — an enum by its declared name
 FetchContent_Declare(magic_enum
     GIT_REPOSITORY https://github.com/Neargye/magic_enum.git

@@ -1,26 +1,25 @@
 #include <zerox/app/bootstrap.hpp>
 
-#include <crt_externs.h>
-#include <mach-o/dyld.h>
+#include <boost/dll/runtime_symbol_info.hpp>
+#include <boost/process/v2/environment.hpp>
+#include <platform_folders.h>
 
-#include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <limits.h>
 #include <string>
 
 namespace zerox::app {
 namespace {
 
 std::expected<std::filesystem::path, zerox::core::Error> executable_path() {
-    char buffer[PATH_MAX] = {};
-    std::uint32_t size = sizeof(buffer);
-    if (_NSGetExecutablePath(buffer, &size) != 0) {
-        return std::unexpected(zerox::core::Error{zerox::core::Error_code::storage, "", "executable path unreadable"});
+    std::error_code error;
+    const std::filesystem::path location = boost::dll::program_location(error);
+    if (error) {
+        return std::unexpected(zerox::core::Error{zerox::core::Error_code::storage, "",
+                                                  "executable path unreadable: " + error.message()});
     }
-    return std::filesystem::path(buffer);
+    return location;
 }
 
 }  // namespace
@@ -31,17 +30,12 @@ std::expected<zerox::core::Settings_sources, zerox::core::Error> process_sources
     if (!executable.has_value()) {
         return std::unexpected(executable.error());
     }
-    const char* home = std::getenv("HOME");
-    if (home == nullptr) {
-        return std::unexpected(zerox::core::Error{zerox::core::Error_code::storage, "", "HOME not set"});
-    }
 
     zerox::core::Settings_sources sources;
     sources.app_name = std::string(app_name);
     sources.process_name = executable->filename().string();
     sources.file_name = sources.process_name + "-settings.json";
-    sources.data_dir =
-        (std::filesystem::path(home) / "Library" / "Application Support" / sources.process_name).string();
+    sources.data_dir = (std::filesystem::path(sago::getDataHome()) / sources.process_name).string();
 
     // The file next to the executable, read when it exists; a missing file is not an error.
     const std::filesystem::path file = executable->parent_path() / sources.file_name;
@@ -50,9 +44,8 @@ std::expected<zerox::core::Settings_sources, zerox::core::Error> process_sources
         sources.file_text = std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
     }
 
-    char** env = *_NSGetEnviron();
-    for (char** variable = env; *variable != nullptr; ++variable) {
-        sources.environment.emplace_back(*variable);
+    for (const auto& entry : boost::process::v2::environment::current()) {
+        sources.environment.emplace_back(entry.string());
     }
 
     // The nucleus never reads the process's argv: the host gives its arguments, the strongest layer.

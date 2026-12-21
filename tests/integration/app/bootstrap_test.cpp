@@ -1,5 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <boost/nowide/cstdlib.hpp>
+#include <platform_folders.h>
+
+#include <algorithm>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,7 +31,19 @@ TEST(BootstrapTest, ProcessSourcesNameTheProcessAfterItsExecutable) {
     ASSERT_TRUE(sources.has_value());
     EXPECT_EQ(sources->process_name, "bootstrap_test");
     EXPECT_EQ(sources->file_name, "bootstrap_test-settings.json");
-    EXPECT_TRUE(sources->data_dir.ends_with("Library/Application Support/bootstrap_test"));
+    EXPECT_EQ(sources->data_dir, (std::filesystem::path(sago::getDataHome()) / "bootstrap_test").string());
+}
+
+TEST(BootstrapTest, TheEnvironmentLayerReadsTheProcesssVariables) {
+    boost::nowide::setenv("BOOTSTRAP_TEST_LOG__LEVEL", "debug", 1);
+    const std::vector<std::string> own{};
+    const auto sources = process_sources(app_name, own);
+    ASSERT_TRUE(sources.has_value());
+    EXPECT_NE(std::ranges::find(sources->environment, "BOOTSTRAP_TEST_LOG__LEVEL=debug"),
+              sources->environment.end());
+    const auto settings = read_settings(app_name, own);
+    ASSERT_TRUE(settings.has_value());
+    EXPECT_EQ(settings->log.level, Log_level::debug);
 }
 
 TEST(BootstrapTest, ProcessSourcesTakeOnlyTheAppsOwnArguments) {
