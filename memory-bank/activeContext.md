@@ -1,6 +1,7 @@
 §MBEL:5.0
 
 [FOCUS]
+@plan::tasks/03-field-types/plan.md{©User 2026-12-21 «quello va finito»: int64, bool, Utc_time, optional in one Field_type table; store, query, C door}
 @state::GROWING_WITH_SIMBI{no release, no tag until SimBi is done; only what SimBi finds missing is added, when SimBi needs it}
 @branch::simbi-develop{©User 2026-12-21: while SimBi is built, what the library lacks lands here, no releases; at SimBi's end simbi-develop→main→PR main→production, one release}
 
