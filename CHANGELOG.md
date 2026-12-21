@@ -28,11 +28,21 @@ Linux: the library builds and passes its whole suite on Linux as on macOS, and n
   Howard Hinnant's `date` 3.0.6) and `std::optional<M>` (a NULL column, `null` in a query, `{has_value, value}` in C),
   through one table, `zerox::core::Field_type<M>` (`zerox/core/field_type.hpp`), that the repository, the query
   and the check share; `IS NULL` / `IS NOT NULL` in queries; limits on integers.
+- Field types `std::chrono::duration<Rep, Period>` (its count; INTEGER or REAL) and `zerox::core::Bytes`
+  (`std::vector<std::byte>`, SQLite's BLOB; hex digits in JSON, read by Boost.Algorithm); every field type's text
+  form, `zerox::core::from_text<M>`.
+- Settings an app extends: `parse_settings<S>` and `read_settings<S>` read any shape with `db`, `log` and the app's
+  own sections (`Settings_shape`), each member a field type.
+- `log.console`: the log's lines also on standard error.
+- `zerox/facade/job_door.hpp`: the C door's cancellation handle (`Cancel`, `new_cancel`, `request`, `requested`,
+  `free_cancel`, `token_of`) and `progress_of` for a C progress callback.
 
 ### Changed
 - **Breaking:** `zerox::core::Value` is the stored form, `std::variant<std::monostate, std::int64_t, double,
-  std::string>` (an `Id` condition holds its `int64_t`); `Operator` and `Value` live in `zerox/core/field_type.hpp`.
-- One Boost, 1.93.0, fetched once (PFR, Asio, DLL, Process, Nowide), instead of Boost.PFR 1.88 and standalone
+  std::string, zerox::core::Bytes>` (an `Id` condition holds its `int64_t`); `Operator` and `Value` live in
+  `zerox/core/field_type.hpp`; `Storage` has `blob`.
+- **Breaking:** `zerox::app::open_json_log(const Log_settings&)` replaces `open_json_log(path, level)`.
+- One Boost, 1.93.0, fetched once (PFR, Asio, DLL, Process, Nowide, Algorithm), instead of Boost.PFR 1.88 and standalone
   Asio 1.40.
 - **Breaking:** `zerox::app::Job_runner` takes a `boost::asio::any_io_executor`; include `<boost/asio.hpp>`. Link
   `Boost::pfr` where `boost_pfr` was linked.

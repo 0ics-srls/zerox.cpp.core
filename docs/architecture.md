@@ -47,12 +47,16 @@ repository, the service, the query, the C conversion — works on any `Described
 | `std::string` | TEXT | a string | a struct with `char text[N]` |
 | an enum | TEXT, its declared name | a declared name | the C enum at the same position |
 | `zerox::core::Utc_time` (`sys_time<microseconds>`) | INTEGER, microseconds since 1970 UTC | `"YYYY-MM-DDTHH:MM:SS[.ffffff]Z"` | `int64_t` microseconds |
+| `std::chrono::duration<Rep, Period>` | INTEGER (integral Rep) or REAL (floating Rep), its count in its own unit | the count | `int64_t` or `double` count |
+| `zerox::core::Bytes` (`std::vector<std::byte>`) | BLOB | hex digits, two per byte (`"00FF"`) | `struct { unsigned char data[N]; size_t size; }` |
 | `std::optional<M>`, M any of the above | M's, NULL allowed | M's, or `null` | `struct { bool has_value; <M's C type> value; }` |
 
 One place says it: `zerox::core::Field_type<M>` (`zerox/core/field_type.hpp`). The repository, the query and the
 check ask it; a member of any other type does not satisfy `Described<T>`. In a query, `["x", "=", null]` is
 `IS NULL` and `["x", "<>", null]` `IS NOT NULL`; a NULL compared with a value is false, and NULLs sort first — the
-same in SQLite and in `apply<T>`. A `Field`'s limits apply to `double` and `std::int64_t` members, and to an
+same in SQLite and in `apply<T>`. SQLite's order of classes holds in both: NULL, numbers, text, blobs; two blobs
+compare byte by byte, a blob that starts a longer one first. Every type also has a text form (`from_text<M>`), the one
+an environment variable or an argument gives: the JSON form read from the text. A `Field`'s limits apply to `double` and `std::int64_t` members, and to an
 optional of them that holds a value.
 
 ## Integrity: the database and the domain
@@ -96,11 +100,15 @@ children — checked at compile time against the schemas) once in the database's
 
 ## Settings
 
-`Settings` has a section per member (`db`, `log`), and every key a default. The layers, weakest first: the defaults
+An app's settings are its own aggregate of sections: `db` (`Db_settings`) and `log` (`Log_settings`) and any section
+of its own, an aggregate whose members are field types and whose defaults are their initializers (the concept
+`Settings_shape`; `zerox::core::Settings` is the shape with `db` and `log` only). `parse_settings<S>` and
+`read_settings<S>` read any such shape. The layers, weakest first: the defaults
 (from the process's name and data folder), the file `<process>-settings.json` next to the executable, the
 environment (`<APP>_<SECTION>__<KEY>`), the arguments the host passes (`--<app>:<section>:<key>=<value>`). The
 prefixes derive from the app's name. A value that does not parse is refused with the section, the key and the layer
-it came from. The library never reads the process's argv: the host passes its arguments.
+it came from: the file's values are read by each member's JSON form, the variables' and arguments' by its text form.
+`log.console` (false by default) writes the log's lines also on standard error. The library never reads the process's argv: the host passes its arguments.
 
 ## Time and jobs
 
@@ -127,4 +135,7 @@ gives what every such door needs:
   scheme), so a C function returns a status and the caller reads the text;
 - `to_c<Record, C_row>` / `from_c` — the conversion between a record and its C struct, member by member through
   PFR: `Id` ⇄ `int64_t`, `double` ⇄ `double`, `std::string` ⇄ a struct with a `char text[N]` member, an enum ⇄
-  the C enum at the same position.
+  the C enum at the same position, and every other field type as the table above says;
+- `job_door.hpp` — `Cancel`, the body of the app's C cancellation handle (`struct <app>_cancel :
+  zerox::facade::Cancel {};`), with `new_cancel`, `request`, `requested`, `free_cancel` and `token_of`; and
+  `progress_of(callback, context)`, the job's `Progress` from a C callback `void (*)(void*, double)`.

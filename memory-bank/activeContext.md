@@ -1,7 +1,7 @@
 §MBEL:5.0
 
 [FOCUS]
-@done::04-settings-log-jobs-field-types✓{9/9 blocchi{from_text+json_is_string; Field_type<duration>; Bytes/blob+Recording; sqlite BLOB column+read; C door duration+blob; settings di qualsiasi forma{Settings_shape, parse_settings<S>}; read_settings<S>; log.console→stderr sink; job_door kit{Cancel, progress_of}}; regression unit 147✓; gate 0+ast-grep 0}
+@done::04-settings-log-jobs-field-types✓{9/9 blocchi{from_text+json_is_string; Field_type<duration>; Bytes/blob+Recording; sqlite BLOB column+read; C door duration+blob; settings di qualsiasi forma{Settings_shape, parse_settings<S>}; read_settings<S>; log.console→stderr sink; job_door kit{Cancel, progress_of}}; verified by the lead: clean debug+asan+tsan builds 0 warnings, ast-grep 0, all 273/273, asan 273/273, dev-race 1/1, 0 leaks (field_type, settings, c_convert, job_door, sqlite_repository, json_log, bootstrap, load_options), docs snippets compile; Linux not run (Docker disk full)}
 @done::03-field-types✓{int64, bool, Utc_time, optional through Field_type; 229/229 debug+asan macOS; Linux not run (Docker disk full)}
 @progress::piano completo✓{b01 la tabella+Value+compare_stored; b02 query via Field_type; b03 repository via Field_type+IS NULL/IS NOT NULL; b04 C door: int64/bool/Utc_time/optional; regression 229✓}
 @state::GROWING{no release, no tag until SimBi is done; the basics every project needs are complete, what SimBi finds missing is added; nothing app-specific}

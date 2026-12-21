@@ -10,7 +10,7 @@ C++23{macOS: Apple clang 21+, Homebrew clang-tidy 23 | Linux: clang 23+libstdc++
 !toolchain::same clang-tidy major on every system{a finding on one system only=version difference; a test is never weakened to quiet an analyzer}©Claude 2026-12-21
 
 [DEPENDENCIES]{cmake/dependencies.cmake, FetchContent, SYSTEM}
-GoogleTest§1.17.0+Boost§1.93.0{one fetch: pfr, asio, dll, process, nowide; std::filesystem}+PlatformFolders§4.3.0+magic_enum§0.9.8+SQLiteCpp§3.4.0+nlohmann_json§3.12.0+spdlog§1.17.0+sigslot§1.2.3+GoogleBenchmark§1.9.5{only ZEROX_DEV_BENCH}
+GoogleTest§1.17.0+Boost§1.93.0{one fetch: pfr, asio, dll, process, nowide, algorithm(hex of blobs); std::filesystem}+date§3.0.6{ISO 8601 parse}+PlatformFolders§4.3.0+magic_enum§0.9.8+SQLiteCpp§3.4.0+nlohmann_json§3.12.0+spdlog§1.17.0+sigslot§1.2.3+GoogleBenchmark§1.9.5{only ZEROX_DEV_BENCH}
 
 [BUILD]
 preset::debug|asan|tsan{Ninja, build/<preset>}

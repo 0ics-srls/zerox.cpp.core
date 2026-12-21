@@ -37,7 +37,8 @@ struct zerox::core::Describe<my::Cue> {
 ```
 
 The first member is the id (0 means "not saved yet"). Member types: `Id`, `std::int64_t`, `bool`, `double`,
-`std::string`, an enum, `zerox::core::Utc_time`, and `std::optional` of any of them (docs/architecture.md, "A record").
+`std::string`, an enum, `zerox::core::Utc_time`, a `std::chrono::duration`, `zerox::core::Bytes`, and `std::optional`
+of any of them (docs/architecture.md, "A record").
 `zerox::core::check(row)` refuses a `double` that is NaN or outside its field's limits, naming the member.
 
 ## 2. Declare its integrity — `zerox::db::Schema<T>`
@@ -134,10 +135,18 @@ file `<process>-settings.json` next to the executable (`{"db": {"path": "…"}, 
 environment `MY_APP_DB__PATH` < arguments `--my_app:db:path=…`. Tests build `zerox::core::Settings_sources` by
 hand and call `zerox::core::parse_settings`.
 
+An app's own sections: its shape holds `db`, `log` and its sections; every member is a field type.
+
+```cpp
+struct Sync_settings { std::string server = "localhost"; std::int64_t port = 8080; std::chrono::milliseconds timeout{250}; };
+struct My_settings { zerox::core::Db_settings db; zerox::core::Log_settings log; Sync_settings sync; };
+auto mine = zerox::app::read_settings<My_settings>(app_name, own);  // {"sync": {"port": 9000}}, MY_APP_SYNC__PORT=9000, --my_app:sync:port=9000
+```
+
 ## 8. The log
 
 ```cpp
-auto log = zerox::app::open_json_log(settings->log.path, settings->log.level);
+auto log = zerox::app::open_json_log(settings->log);   // log.console = true: the same lines also on standard error
 zerox::app::log_event(**log, spdlog::level::info, "app_opened", {{"version", "1.0.0"}});
 // {"level":"info","event":"app_opened","version":"1.0.0"}
 ```
@@ -184,6 +193,19 @@ const char* my_last_error(void) { return zerox::facade::this_thread_refusal().la
 
 The C struct has the record's members in the same order. `zerox::facade::Area_states` gives each area of the door
 its state per app handle (`areas.of<Db_area>([&] { return std::make_unique<Db_area>(…); })`).
+
+A job through the door:
+
+```cpp
+// the C header: typedef struct my_cancel my_cancel; typedef void (*my_progress)(void* context, double percent);
+#include <zerox/facade/job_door.hpp>
+struct my_cancel : zerox::facade::Cancel {};
+my_cancel* my_cancel_new(void) { return zerox::facade::new_cancel<my_cancel>(); }
+void my_cancel_request(my_cancel* cancel) { zerox::facade::request(cancel); }
+int my_cancel_requested(const my_cancel* cancel) { return zerox::facade::requested(cancel) ? 1 : 0; }
+void my_cancel_free(my_cancel* cancel) { zerox::facade::free_cancel(cancel); }
+// a job function: zerox::facade::token_of(cancel) and zerox::facade::progress_of(progress, context) to the service
+```
 
 ## 12. Tests of an app
 
