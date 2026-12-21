@@ -1,0 +1,8 @@
+zerox_integration_test(sqlite_db_test zerox::db zerox::testing)
+zerox_integration_test(sqlite_repository_test zerox::db zerox::testing)
+zerox_integration_test(sqlite_schema_test zerox::db zerox::testing)
+zerox_integration_test(seeder_test zerox::db zerox::testing)
+zerox_integration_test(sqlite_load_test zerox::db zerox::testing)
+zerox_integration_test(repository_contract_test zerox::db zerox::testing)
+zerox_dev_race_test(sqlite_concurrency_test zerox::db zerox::testing)
+zerox_integration_test(transactions_contract_test zerox::db zerox::testing)

@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(~/.claude/plugins/cache/ai-agent/**)"
+    ]
+  },
+  "enabledPlugins": {
+    "ai-agent@ai-agent": true,
+    "dev@ai-agent": true,
+    "biz@ai-agent": true
+  }
+}

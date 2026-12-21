@@ -1,0 +1,8 @@
+add_library(zerox_core STATIC src/settings.cpp)
+add_library(zerox::core ALIAS zerox_core)
+target_compile_features(zerox_core PUBLIC cxx_std_23)
+target_include_directories(zerox_core PUBLIC include)
+configure_file(version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/include/zerox/core/version.hpp @ONLY)
+target_include_directories(zerox_core PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/include)
+target_link_libraries(zerox_core PUBLIC boost_pfr magic_enum::magic_enum nlohmann_json::nlohmann_json)
+zerox_target(zerox_core)

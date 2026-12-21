@@ -1,0 +1,7 @@
+build/
+.DS_Store
+.cvm/
+.lsai/
+problem-chrome-dt/
+CLAUDE.local.md
+.claude/settings.local.json

@@ -1,0 +1,35 @@
+# The library's checks on every push and pull request to main: the lint gate (warnings as errors, clang-tidy),
+# every non-DEV test, the same tests under AddressSanitizer + UndefinedBehaviorSanitizer, and ast-grep.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install ninja llvm ast-grep
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"   # clang-tidy; the compiler stays Apple clang
+          xcrun clang++ --version
+          cmake --version
+
+      - name: Gate (debug build, clang-tidy)
+        run: cmake --preset debug -DCMAKE_CXX_COMPILER="$(xcrun -f clang++)" -DCMAKE_C_COMPILER="$(xcrun -f clang)" && cmake --build --preset debug
+
+      - name: Tests
+        run: ctest --preset all --stop-on-failure
+
+      - name: Tests under AddressSanitizer
+        run: cmake --preset asan -DCMAKE_CXX_COMPILER="$(xcrun -f clang++)" -DCMAKE_C_COMPILER="$(xcrun -f clang)" && cmake --build --preset asan && ctest --preset asan --stop-on-failure
+
+      - name: ast-grep
+        run: ast-grep scan --globs '!externals/**'

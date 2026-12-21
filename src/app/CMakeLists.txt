@@ -1,0 +1,5 @@
+add_library(zerox_app STATIC src/bootstrap.cpp src/json_log.cpp src/system_clock.cpp)
+add_library(zerox::app ALIAS zerox_app)
+target_include_directories(zerox_app PUBLIC include)
+target_link_libraries(zerox_app PUBLIC zerox::domain spdlog::spdlog nlohmann_json::nlohmann_json asio)
+zerox_target(zerox_app)

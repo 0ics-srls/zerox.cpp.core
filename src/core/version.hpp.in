@@ -1,0 +1,14 @@
+#pragma once
+
+// Generated from project(zerox_cpp_core VERSION ...) by configure_file at configure time.
+// Never edit this file's copy in the build tree; edit project() and re-configure.
+#include <string_view>
+
+namespace zerox::core {
+
+inline constexpr int version_major = @zerox_cpp_core_VERSION_MAJOR@;
+inline constexpr int version_minor = @zerox_cpp_core_VERSION_MINOR@;
+inline constexpr int version_patch = @zerox_cpp_core_VERSION_PATCH@;
+inline constexpr std::string_view version = "@zerox_cpp_core_VERSION@";
+
+} // namespace zerox::core

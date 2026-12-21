@@ -1,0 +1,8 @@
+zerox_unit_test(check_test zerox::core zerox::testing)
+zerox_unit_test(clock_test zerox::core zerox::testing)
+zerox_unit_test(commit_actions_test zerox::core zerox::testing)
+zerox_unit_test(describe_test zerox::core zerox::testing)
+zerox_unit_test(load_options_test zerox::core zerox::testing)
+zerox_unit_test(settings_test zerox::core zerox::testing)
+zerox_unit_test(version_test zerox::core)
+target_compile_definitions(version_test PRIVATE ZEROX_EXPECTED_VERSION="${zerox_cpp_core_VERSION}")

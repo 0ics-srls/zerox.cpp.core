@@ -1,0 +1,5 @@
+add_library(zerox_domain STATIC src/change_hub.cpp)
+add_library(zerox::domain ALIAS zerox_domain)
+target_include_directories(zerox_domain PUBLIC include)
+target_link_libraries(zerox_domain PUBLIC zerox::core Pal::Sigslot)
+zerox_target(zerox_domain)

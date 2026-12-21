@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "lsai": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec \"$HOME/.lsai/run\" --stdio"
+      ]
+    },
+    "xmp4": {
+      "type": "http",
+      "url": "https://mcp.example4.ai/mcp"
+    }
+  }
+}

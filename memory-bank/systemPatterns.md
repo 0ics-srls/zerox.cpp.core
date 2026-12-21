@@ -1,0 +1,27 @@
+§MBEL:5.0
+
+@source::src/+cmake/+docs/architecture.md
+
+[LAYERS]{CMake targets, aliases zerox::<layer>}
+core{zerox_core: Describe<T>, check<T>, Id, Error, Unit, contracts IRepository<T>|ITransactions|IChanges|IRule<T>|IClock, Load_options, Commit_actions, Seed_rows, settings, job Progress, version.hpp; depends on nothing of the library}
+db{zerox_db: Sqlite_db, Sqlite_repository<T>, Schema<T>, Seeder<T...>}→core
+domain{zerox_domain: Record_service<T>, Change_hub}→core
+app{zerox_app: process_sources, read_settings, Job_runner, json log, System_clock}→domain
+facade{zerox_facade INTERFACE: Area_states, refusal per thread, c_convert}→core
+testing{zerox_testing INTERFACE: fakes, Temp_dir, Manual_clock, sqlite helpers, sample records}→core
+db∥domain{siblings over core: only the app's composition joins them}
+
+[MECHANISMS]
+DescriptorBesideTheStruct{Describe<T>+Boost.PFR}→one repository, one service, one C conversion for every record type
+IntegrityInTheDb{Schema<T>: FK RESTRICT, unique, indexes}+RulesInTheDomain{IRule<T> inside the run}
+OneConnection{Sqlite_db: recursive mutex, locked/run, WAL, savepoints, after_commit outside the lock}
+ReadsInPages{Load_options DevExtreme shape, max_page_size 1000, values always bound}
+SeedOnce{Seeder<T...>+PRAGMA user_version}
+SettingsLayers{defaults<file<environment<arguments; prefixes from app_name; host passes its arguments}
+TimeInjected{IClock; only System_clock reads std clocks}
+JobsOnAsio{Job_runner: stop_token, Progress, expected result}
+
+[RULES]
+!NoAppName{nothing of an app in the library}←©User 2026-12-21
+!DependencyNeverUp{core includes nothing of other layers}
+!ErrorsAreValues{std::expected<…, Error>; exception=misuse or caught at the boundary}
