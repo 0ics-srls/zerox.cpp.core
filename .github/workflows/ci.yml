@@ -1,5 +1,6 @@
-# The library's checks on every push and pull request to main: the lint gate (warnings as errors, clang-tidy),
-# every non-DEV test, the same tests under AddressSanitizer + UndefinedBehaviorSanitizer, and ast-grep.
+# The library's checks on every push and pull request to main, on macOS (Apple clang) and Linux (the Docker
+# toolchain of tools/linux): the lint gate (warnings as errors, clang-tidy), every non-DEV test, the same tests
+# under AddressSanitizer + UndefinedBehaviorSanitizer, and ast-grep.
 name: ci
 
 on:
@@ -33,3 +34,11 @@ jobs:
 
       - name: ast-grep
         run: ast-grep scan --globs '!externals/**'
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gate, tests and AddressSanitizer in the Docker toolchain
+        run: tools/linux/run.sh sh -c 'cmake --preset debug && cmake --build --preset debug && ctest --preset all --stop-on-failure && cmake --preset asan && cmake --build --preset asan && ctest --preset asan --stop-on-failure'

@@ -17,11 +17,13 @@ app is built on. No app's name and no app's records are in it: an app brings its
 
 ## Requirements
 
-- C++23: Apple clang 21 or newer.
+- C++23: macOS (Apple clang 21 or newer) or Linux (clang 21+ with libstdc++ 14; `tools/linux/run.sh` gives the
+  toolchain in Docker, the same one CI uses).
 - CMake 3.29 or newer, Ninja, clang-tidy (the build runs it on every target: a finding fails the build).
-- SQLite from the system (the Apple SDK).
-- macOS or iOS today: `process_sources` reads the executable's path and the environment through Apple's API and
-  puts the data folder in `~/Library/Application Support/<process>`. Linux and Windows are planned.
+- SQLite of the system on Apple (the Apple SDK), bundled by SQLiteCpp everywhere else.
+- The executable's path, the environment and the data folder come from Boost.DLL, Boost.Process and PlatformFolders
+  (`<data home>/<process>` — macOS `~/Library/Application Support`, Linux `$XDG_DATA_HOME` or `~/.local/share`,
+  Windows `%APPDATA%`). Windows is planned.
 
 Every other dependency is fetched at a fixed version by CMake (`cmake/dependencies.cmake`).
 
@@ -122,6 +124,12 @@ cmake --preset debug && cmake --build --preset debug
 ctest --preset all --stop-on-failure                 # every test but the DEV ones
 cmake --preset asan && cmake --build --preset asan && ctest --preset asan --stop-on-failure
 cmake --preset tsan && cmake --build --preset tsan && ctest --preset dev-race --stop-on-failure
+```
+
+On Linux, through the Docker toolchain (the host's `build/` is untouched; the build tree lives in a volume):
+
+```
+tools/linux/run.sh sh -c 'cmake --preset debug && cmake --build --preset debug && ctest --preset all --stop-on-failure && cmake --preset asan && cmake --build --preset asan && ctest --preset asan --stop-on-failure'
 ```
 
 [docs/testing.md](docs/testing.md) says what each preset runs and the rules the tests follow.

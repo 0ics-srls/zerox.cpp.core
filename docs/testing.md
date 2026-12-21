@@ -16,6 +16,18 @@ singleton row that references both.
 
 Each test runs as `<file>.<Suite>.<Test>`: `ctest --preset all -R '^seeder_test\.'` runs one file.
 
+## On Linux
+
+The toolchain is the Docker image of `tools/linux/Dockerfile` (Ubuntu 24.04, clang 23 with libstdc++ 14,
+clang-tidy 23, CMake, Ninja), run by `tools/linux/run.sh` on the repository folder; the build tree lives in the
+volume `zerox-cpp-core-linux-build`, the host's `build/` is never touched:
+
+```
+tools/linux/run.sh sh -c 'cmake --preset debug && cmake --build --preset debug && ctest --preset all --stop-on-failure && cmake --preset asan && cmake --build --preset asan && ctest --preset asan --stop-on-failure'
+```
+
+ThreadSanitizer runs on macOS only (`cmake --preset tsan && ctest --preset dev-race`).
+
 ## Rules
 
 - **No test depends on time.** No assertion on a duration, no `sleep`, no wait on a timeout: time comes from an

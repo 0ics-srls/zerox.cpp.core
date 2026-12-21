@@ -51,10 +51,10 @@ enum class Junction { all_of, any_of };
 
 // A node: one condition, or a group of filters joined by the junction, optionally negated (["!", group]).
 struct Filter {
-    std::optional<Condition> condition;
+    std::optional<Condition> condition{};
     Junction junction = Junction::all_of;
     bool negated = false;
-    std::vector<Filter> children;
+    std::vector<Filter> children{};
 };
 
 struct Sort_key {
@@ -64,10 +64,10 @@ struct Sort_key {
 
 // The query of a read: filter, sort, skip, take, total.
 struct Load_options {
-    std::optional<Filter> filter;
-    std::vector<Sort_key> sort;
+    std::optional<Filter> filter{};
+    std::vector<Sort_key> sort{};
     std::int64_t skip = 0;
-    std::optional<std::int64_t> take;
+    std::optional<std::int64_t> take{};
     bool require_total_count = false;
 };
 
