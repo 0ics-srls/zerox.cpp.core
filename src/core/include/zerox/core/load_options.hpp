@@ -105,43 +105,12 @@ std::optional<std::size_t> member_index(std::string_view name) {
     return std::nullopt;
 }
 
-// A JSON value read for the member's type: Id <- integer, double <- number, string <- string,
-// enum <- a string magic_enum accepts, kept as its declared name.
-template <class Member>
-std::expected<Value, Error> parse_value(std::string_view field, const nlohmann::json& json) {
-    if constexpr (std::is_same_v<Member, Id>) {
-        if (!json.is_number_integer()) {
-            return std::unexpected(Error{Error_code::invalid, std::string(field), "expected an integer"});
-        }
-        return Value{json.get<std::int64_t>()};
-    } else if constexpr (std::is_same_v<Member, double>) {
-        if (!json.is_number()) {
-            return std::unexpected(Error{Error_code::invalid, std::string(field), "expected a number"});
-        }
-        return Value{json.get<double>()};
-    } else if constexpr (std::is_same_v<Member, std::string>) {
-        if (!json.is_string()) {
-            return std::unexpected(Error{Error_code::invalid, std::string(field), "expected a string"});
-        }
-        return Value{json.get<std::string>()};
-    } else if constexpr (std::is_enum_v<Member>) {
-        if (!json.is_string()) {
-            return std::unexpected(Error{Error_code::invalid, std::string(field), "expected the enum's name"});
-        }
-        const std::string name = json.get<std::string>();
-        if (!magic_enum::enum_cast<Member>(name).has_value()) {
-            return std::unexpected(Error{Error_code::invalid, std::string(field), "not a declared name of the enum"});
-        }
-        return Value{name};
-    } else {
-        return std::unexpected(Error{Error_code::invalid, std::string(field), "unsupported member type"});
-    }
-}
-
 template <class T>
 std::expected<Filter, Error> parse_node(const nlohmann::json& node);
 
 // ["field", "op", value] for member I: the field is known here, the operator and the value are not.
+// The value is read by the member's Field_type; a null is the member's own, only on an optional
+// with = or <> (SQL's IS NULL / IS NOT NULL).
 template <std::size_t I, class T>
 std::expected<Filter, Error> parse_condition_for(std::string_view field, std::string_view op_name,
                                                  const nlohmann::json& value_json) {
@@ -150,16 +119,28 @@ std::expected<Filter, Error> parse_condition_for(std::string_view field, std::st
     if (!op.has_value()) {
         return std::unexpected(Error{Error_code::invalid, std::string(field), "not an operator"});
     }
-    if (is_text_operator(*op) && !std::is_same_v<Member, std::string>) {
+    if (is_text_operator(*op) &&
+        !(Field_type<Member>::storage == Storage::text && !std::is_enum_v<Member>)) {
         return std::unexpected(
             Error{Error_code::invalid, std::string(field), "a text operator needs a string member"});
     }
-    auto value = parse_value<Member>(field, value_json);
-    if (!value.has_value()) {
-        return std::unexpected(value.error());
+    Value value;
+    if (value_json.is_null()) {
+        if (!Field_type<Member>::nullable ||
+            (*op != Operator::equal && *op != Operator::not_equal)) {
+            return std::unexpected(Error{Error_code::invalid, std::string(field),
+                                         "null only with = or <> on an optional member"});
+        }
+        value = Value{std::monostate{}};
+    } else {
+        auto parsed = Field_type<Member>::from_json(field, value_json);
+        if (!parsed.has_value()) {
+            return std::unexpected(parsed.error());
+        }
+        value = std::move(*parsed);
     }
     Filter filter;
-    filter.condition = Condition{I, *op, std::move(*value)};
+    filter.condition = Condition{I, *op, std::move(value)};
     return filter;
 }
 
@@ -282,23 +263,25 @@ std::expected<std::vector<Sort_key>, Error> parse_sort(const nlohmann::json& jso
     return keys;
 }
 
-// The value's alternative against the member's type: Id <-> Id, double <-> double, string <-> string,
-// enum <-> a string holding a declared name.
+// The value against the member's type, as the table says it: monostate only on a nullable member,
+// otherwise the alternative of the member's storage; an enum's text must be a declared name.
 template <class Member>
 bool value_matches_member(const Value& value) {
-    if constexpr (std::is_same_v<Member, Id>) {
+    if (std::holds_alternative<std::monostate>(value)) {
+        return Field_type<Member>::nullable;
+    }
+    if constexpr (Field_type<Member>::storage == Storage::integer) {
         return std::holds_alternative<std::int64_t>(value);
-    } else if constexpr (std::is_same_v<Member, double>) {
+    } else if constexpr (Field_type<Member>::storage == Storage::real) {
         return std::holds_alternative<double>(value);
-    } else if constexpr (std::is_same_v<Member, std::string>) {
-        return std::holds_alternative<std::string>(value);
-    } else if constexpr (std::is_enum_v<Member>) {
+    } else {
         if (!std::holds_alternative<std::string>(value)) {
             return false;
         }
-        return magic_enum::enum_cast<Member>(std::get<std::string>(value)).has_value();
-    } else {
-        return false;
+        if constexpr (std::is_enum_v<Member>) {
+            return magic_enum::enum_cast<Member>(std::get<std::string>(value)).has_value();
+        }
+        return true;
     }
 }
 
@@ -338,30 +321,7 @@ std::expected<void, Error> validate_filter(const Filter& filter) {
     return {};
 }
 
-// Comparisons, the way SQLite compares them: numbers and ids numerically, strings and enum names by
-// bytes (BINARY); contains / starts_with / ends_with byte-wise and case-sensitive.
-template <class N>
-bool compare_numbers(const N& left, const N& right, Operator op) {
-    switch (op) {
-        case Operator::equal:
-            return left == right;
-        case Operator::not_equal:
-            return left != right;
-        case Operator::less:
-            return left < right;
-        case Operator::less_or_equal:
-            return left <= right;
-        case Operator::greater:
-            return left > right;
-        case Operator::greater_or_equal:
-            return left >= right;
-        case Operator::contains:
-        case Operator::starts_with:
-        case Operator::ends_with:
-            return false;
-    }
-}
-
+// contains / starts_with / ends_with, byte-wise and case-sensitive.
 inline bool compare_text(std::string_view left, std::string_view right, Operator op) {
     switch (op) {
         case Operator::equal:
@@ -385,20 +345,21 @@ inline bool compare_text(std::string_view left, std::string_view right, Operator
     }
 }
 
+// The member against the condition, through the table: the six comparisons are SQLite's own
+// (compare_stored on the stored forms); the text operators compare the stored strings, and are
+// false on a NULL.
 template <class Member>
 bool matches_member(const Member& member, const Condition& condition) {
-    if constexpr (std::is_same_v<Member, Id>) {
-        return compare_numbers(member.value, std::get<std::int64_t>(condition.value), condition.op);
-    } else if constexpr (std::is_same_v<Member, double>) {
-        return compare_numbers(member, std::get<double>(condition.value), condition.op);
-    } else if constexpr (std::is_same_v<Member, std::string>) {
-        return compare_text(member, std::get<std::string>(condition.value), condition.op);
-    } else if constexpr (std::is_enum_v<Member>) {
-        return compare_text(magic_enum::enum_name(member), std::get<std::string>(condition.value),
-                            condition.op);
-    } else {
-        return false;
+    if (is_text_operator(condition.op)) {
+        const Value stored = Field_type<Member>::stored(member);
+        const auto* left = std::get_if<std::string>(&stored);
+        const auto* right = std::get_if<std::string>(&condition.value);
+        if (left == nullptr || right == nullptr) {
+            return false;
+        }
+        return compare_text(*left, *right, condition.op);
     }
+    return compare_stored(Field_type<Member>::stored(member), condition.op, condition.value);
 }
 
 template <class T, std::size_t... Is>
@@ -443,35 +404,11 @@ bool node_matches(const T& row, const Filter& filter) {
     return filter.negated ? !matched : matched;
 }
 
-template <class N>
-int order_of(const N& left, const N& right) {
-    if (left < right) {
-        return -1;
-    }
-    if (right < left) {
-        return 1;
-    }
-    return 0;
-}
-
-inline int compare_text_order(std::string_view left, std::string_view right) {
-    const int order = left.compare(right);
-    return order < 0 ? -1 : (order == 0 ? 0 : 1);
-}
-
+// The two rows' order by one member, the way SQLite orders stored values: NULL first, then
+// numbers numerically, then text by bytes (order_stored).
 template <class Member>
 int compare_members(const Member& left, const Member& right) {
-    if constexpr (std::is_same_v<Member, Id>) {
-        return order_of(left.value, right.value);
-    } else if constexpr (std::is_same_v<Member, double>) {
-        return order_of(left, right);
-    } else if constexpr (std::is_same_v<Member, std::string>) {
-        return compare_text_order(left, right);
-    } else if constexpr (std::is_enum_v<Member>) {
-        return compare_text_order(magic_enum::enum_name(left), magic_enum::enum_name(right));
-    } else {
-        return 0;
-    }
+    return order_stored(Field_type<Member>::stored(left), Field_type<Member>::stored(right));
 }
 
 template <class T, std::size_t... Is>

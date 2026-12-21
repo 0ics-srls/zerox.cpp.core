@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -22,10 +23,12 @@ using zerox::core::Id;
 using zerox::core::Junction;
 using zerox::core::Load_options;
 using zerox::core::Operator;
+using zerox::testing::Session;
 using zerox::testing::Tip_shape;
 using zerox::core::parse_load_options;
 using zerox::core::validate;
 using zerox::testing::a_cue;
+using zerox::testing::a_session;
 
 // Five rows, id order; mass 0.60 is shared by ids 2 and 5 to exercise a second sort key.
 std::vector<Cue> make_rows() {
@@ -367,6 +370,140 @@ TEST(LoadOptionsTest, EnumComparedByDeclaredName) {
     EXPECT_EQ(ids_for(R"({"sort":[{"selector":"tip"}]})"), (std::vector<std::int64_t>{1, 3, 5, 2, 4}));
     EXPECT_EQ(ids_for(R"({"sort":[{"selector":"tip","desc":true}]})"),
               (std::vector<std::int64_t>{2, 4, 1, 3, 5}));
+}
+
+// Four sessions, ids 1-4, over one day: finished varies, started steps an hour per id, ended is
+// empty on 2 and 4, score is empty on 2. The day's first instant is 2026-12-21T00:00:00Z.
+std::vector<Session> make_session_rows() {
+    constexpr std::int64_t day = 1797811200000000;
+    constexpr std::int64_t hour = 3600000000;
+    const auto at = [](std::int64_t micros) {
+        return zerox::core::Utc_time{std::chrono::microseconds{micros}};
+    };
+    const auto row = [&](Id id, bool finished, std::int64_t started,
+                         std::optional<zerox::core::Utc_time> ended, std::optional<double> score) {
+        Session session = a_session(Id{7});
+        session.id = id;
+        session.finished = finished;
+        session.started = at(started);
+        session.ended = ended;
+        session.score = score;
+        return session;
+    };
+    return {row(Id{1}, true, day, at(day + hour), 0.3),
+            row(Id{2}, false, day + hour, std::nullopt, std::nullopt),
+            row(Id{3}, true, day + 2 * hour, at(day + 2 * hour), 0.7),
+            row(Id{4}, false, day + 3 * hour, std::nullopt, 0.5)};
+}
+
+std::vector<std::int64_t> session_ids_for(std::string_view query) {
+    auto options = parse_load_options<Session>(query);
+    EXPECT_TRUE(options.has_value()) << query;
+    if (!options.has_value()) {
+        return {};
+    }
+    auto result = zerox::core::apply<Session>(make_session_rows(), *options);
+    EXPECT_TRUE(result.has_value()) << query;
+    if (!result.has_value()) {
+        return {};
+    }
+    std::vector<std::int64_t> ids;
+    for (const auto& session : result->rows) {
+        ids.push_back(session.id.value);
+    }
+    return ids;
+}
+
+std::string session_invalid_field(std::string_view query) {
+    auto options = parse_load_options<Session>(query);
+    EXPECT_FALSE(options.has_value()) << query;
+    if (options.has_value()) {
+        return {};
+    }
+    EXPECT_EQ(options.error().code, Error_code::invalid) << query;
+    return options.error().field;
+}
+
+Condition session_condition(std::string_view query) {
+    auto options = parse_load_options<Session>(query);
+    EXPECT_TRUE(options.has_value()) << query;
+    if (!options.has_value()) {
+        return Condition{};
+    }
+    EXPECT_TRUE(options->filter.has_value()) << query;
+    if (!options->filter.has_value() || !options->filter->condition.has_value()) {
+        return Condition{};
+    }
+    return options->filter->condition.value();
+}
+
+TEST(LoadOptionsTest, SessionConditionsHoldStoredForms) {
+    const Condition finished = session_condition(R"({"filter":["finished","=",true]})");
+    EXPECT_EQ(finished.member, 4u);
+    EXPECT_EQ(finished.op, Operator::equal);
+    ASSERT_TRUE(std::holds_alternative<std::int64_t>(finished.value));
+    EXPECT_EQ(std::get<std::int64_t>(finished.value), 1);
+
+    const Condition shots = session_condition(R"({"filter":["shots",">=",3]})");
+    EXPECT_EQ(shots.member, 3u);
+    EXPECT_EQ(shots.op, Operator::greater_or_equal);
+    ASSERT_TRUE(std::holds_alternative<std::int64_t>(shots.value));
+    EXPECT_EQ(std::get<std::int64_t>(shots.value), 3);
+
+    const Condition started =
+        session_condition(R"({"filter":["started","<","2026-12-21T00:00:00Z"]})");
+    EXPECT_EQ(started.member, 5u);
+    ASSERT_TRUE(std::holds_alternative<std::int64_t>(started.value));
+    EXPECT_EQ(std::get<std::int64_t>(started.value), 1797811200000000);
+}
+
+TEST(LoadOptionsTest, NullConditionsParseOnlyOnOptionalsWithEqualOperators) {
+    const Condition is_null = session_condition(R"({"filter":["ended","=",null]})");
+    EXPECT_EQ(is_null.member, 6u);
+    EXPECT_EQ(is_null.op, Operator::equal);
+    EXPECT_TRUE(std::holds_alternative<std::monostate>(is_null.value));
+
+    const Condition not_null = session_condition(R"({"filter":["ended","<>",null]})");
+    EXPECT_EQ(not_null.member, 6u);
+    EXPECT_EQ(not_null.op, Operator::not_equal);
+    EXPECT_TRUE(std::holds_alternative<std::monostate>(not_null.value));
+
+    EXPECT_EQ(session_invalid_field(R"({"filter":["ended","<",null]})"), "ended");
+    EXPECT_EQ(session_invalid_field(R"({"filter":["shots","=",null]})"), "shots");
+}
+
+TEST(LoadOptionsTest, TextOperatorParsesOnOptionalStringNotOnInteger) {
+    const Condition note = session_condition(R"({"filter":["note","contains","x"]})");
+    EXPECT_EQ(note.member, 8u);
+    EXPECT_EQ(note.op, Operator::contains);
+    EXPECT_EQ(session_invalid_field(R"({"filter":["shots","contains","x"]})"), "shots");
+}
+
+TEST(LoadOptionsTest, ApplySessionNullsAndEmptyOptionals) {
+    EXPECT_EQ(session_ids_for(R"({"filter":["ended","=",null]})"), (std::vector<std::int64_t>{2, 4}));
+    EXPECT_EQ(session_ids_for(R"({"filter":["ended","<>",null]})"), (std::vector<std::int64_t>{1, 3}));
+    // An empty score is in none of the comparisons.
+    EXPECT_EQ(session_ids_for(R"({"filter":["score",">",0.5]})"), (std::vector<std::int64_t>{3}));
+    EXPECT_EQ(session_ids_for(R"({"filter":["score","<=",0.5]})"), (std::vector<std::int64_t>{1, 4}));
+    EXPECT_EQ(session_ids_for(R"({"filter":["score","<>",0.5]})"), (std::vector<std::int64_t>{1, 3}));
+}
+
+TEST(LoadOptionsTest, ApplySessionSortsEndedWithNullsFirstAndLast) {
+    EXPECT_EQ(session_ids_for(R"({"sort":[{"selector":"ended"}]})"),
+              (std::vector<std::int64_t>{2, 4, 1, 3}));
+    EXPECT_EQ(session_ids_for(R"({"sort":[{"selector":"ended","desc":true}]})"),
+              (std::vector<std::int64_t>{3, 1, 2, 4}));
+}
+
+TEST(LoadOptionsTest, ApplySessionFiltersAndSortsBooleansAndInstants) {
+    EXPECT_EQ(session_ids_for(R"({"filter":["finished","=",true]})"), (std::vector<std::int64_t>{1, 3}));
+    EXPECT_EQ(session_ids_for(R"({"filter":["finished","=",false]})"), (std::vector<std::int64_t>{2, 4}));
+    EXPECT_EQ(session_ids_for(R"({"sort":[{"selector":"started"}]})"),
+              (std::vector<std::int64_t>{1, 2, 3, 4}));
+    EXPECT_EQ(session_ids_for(R"({"sort":[{"selector":"started","desc":true}]})"),
+              (std::vector<std::int64_t>{4, 3, 2, 1}));
+    EXPECT_EQ(session_ids_for(R"({"sort":[{"selector":"finished"}]})"),
+              (std::vector<std::int64_t>{2, 4, 1, 3}));
 }
 
 }  // namespace
