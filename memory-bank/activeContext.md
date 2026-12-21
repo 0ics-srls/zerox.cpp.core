@@ -2,9 +2,10 @@
 
 [FOCUS]
 @state::RELEASING{v0.2.0: Linux; plan tasks/02-linux/plan.md 5/5✓, details in progress.md}
-@branch::main
+@branch::simbi-develop{©User 2026-12-21: while SimBi is built, what the library lacks lands here, no releases; at SimBi's end simbi-develop→main→PR main→production, one release}
 
 [DECISIONS]
+@develop::simbi-develop©User 2026-12-21{«tenere aperto feature su libreria tipo simbi-develop… le aggiungiamo senza fare rilasci fino alla fine del simbi»; SimBi's submodule follows this branch}
 @repo::github.com/0ics-srls/zerox.cpp.core PUBLIC©User 2026-12-21
 @names::namespaces zerox::core|db|domain|app|facade|testing, targets zerox_<layer> with aliases zerox::<layer>©User 2026-12-21
 @consumers::submodule externals/zerox.cpp.core pinned to a tag©User 2026-12-21
