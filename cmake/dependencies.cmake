@@ -30,7 +30,20 @@ FetchContent_Declare(Boost
     SYSTEM
     EXCLUDE_FROM_ALL
 )
+# iOS: Boost.Asio links Boost.Context, whose CMake guesses the host's architecture (x86_64, sysv) when
+# cross-compiling for iOS; the Apple silicon simulator and the devices are arm64 with the aapcs ABI.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(BOOST_CONTEXT_ARCHITECTURE "arm64" CACHE STRING "")
+    set(BOOST_CONTEXT_ABI "aapcs" CACHE STRING "")
+endif()
 FetchContent_MakeAvailable(Boost)
+# iOS: Boost.Process src/shell.cpp calls wordexp, which iOS does not have, and Boost guards it only for
+# OpenBSD and Android; the library never uses boost::process::v2::shell, so its source is removed here.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    get_target_property(boost_process_sources boost_process SOURCES)
+    list(FILTER boost_process_sources EXCLUDE REGEX "shell\\.cpp$")
+    set_property(TARGET boost_process PROPERTY SOURCES "${boost_process_sources}")
+endif()
 
 # PlatformFolders 4.3.0 (MIT) — the data folder of each system: getDataHome() is macOS
 # ~/Library/Application Support, Linux $XDG_DATA_HOME or ~/.local/share, Windows %APPDATA%.
