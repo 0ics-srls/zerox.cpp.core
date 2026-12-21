@@ -1,4 +1,4 @@
-# TDDAB Plan: 03-field-types — one table of field types: 64-bit integers, booleans, UTC instants and optional members, the same in the store, the query and the C door
+# TDDAB Plan: 03-field-types — one place for the field types: 64-bit integers, booleans, UTC instants and optional members, the same in the store, the query and the C door
 **Date:** 2026-12-21
 
 <mission>
@@ -110,8 +110,8 @@ Every command runs from the repository root; one that needs another folder runs 
 No criterion needs a running service.
 </mission>
 
-<block id="01-field-type-table">
-## TDDAB-1: Give the Core One Table of Field Types, With UTC Instants, Integers, Booleans and Optionals
+<block id="01-field-types-in-one-place">
+## TDDAB-1: Give the Core One Place for the Field Types, With UTC Instants, Integers, Booleans and Optionals
 
 <intro>
 No precondition. Today `Value` is declared in src/core/include/zerox/core/load_options.hpp as
@@ -199,8 +199,8 @@ If a test or a criterion fails, the cause is found with Protocol D — `/Users/m
 </success>
 </block>
 
-<block id="02-query-on-the-table">
-## TDDAB-2: Read the Query's Values and Filter in Memory Through the Field Type Table
+<block id="02-query-reads-values-by-field-type">
+## TDDAB-2: Read the Query's Values and Filter in Memory Through Field_type
 
 <intro>
 Precondition: 01 (`Field_type`, `Value` as stored forms, `compare_stored`, `order_stored`, Session). Today
@@ -246,8 +246,8 @@ If a test or a criterion fails, the cause is found with Protocol D — `/Users/m
 </success>
 </block>
 
-<block id="03-store-on-the-table">
-## TDDAB-3: Store, Read and Query Every Field Type in SQLite Through the Table
+<block id="03-sqlite-stores-every-field-type">
+## TDDAB-3: Store, Read and Query Every Field Type in SQLite Through Field_type
 
 <intro>
 Precondition: 01, 02. Today src/db/include/zerox/db/sqlite_repository.hpp declares each column with
@@ -337,7 +337,7 @@ If a test or a criterion fails, the cause is found with Protocol D — `/Users/m
 </block>
 
 ## Execution Order
-01-field-type-table        → no dependencies
-02-query-on-the-table      → depends on 01
-03-store-on-the-table      → depends on 01, 02
+01-field-types-in-one-place        → no dependencies
+02-query-reads-values-by-field-type      → depends on 01
+03-sqlite-stores-every-field-type      → depends on 01, 02
 04-c-door-for-every-type   → depends on 01
