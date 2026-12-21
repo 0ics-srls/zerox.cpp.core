@@ -37,8 +37,8 @@ hand-written `#ifdef` code.
   Boost.Process v2.
 - SQLite: Apple keeps the SDK's system library exactly as today; every other system uses the SQLite that SQLiteCpp
   bundles (`SQLITECPP_INTERNAL_SQLITE ON`).
-- The Linux toolchain is a Docker image in the repository, `tools/linux/Dockerfile` (Ubuntu 24.04, clang 21 with
-  libstdc++ 14, clang-tidy 21, CMake from pip, Ninja), run by `tools/linux/run.sh <command…>` on the repository folder,
+- The Linux toolchain is a Docker image in the repository, `tools/linux/Dockerfile` (Ubuntu 24.04, clang 23 with
+  libstdc++ 14, clang-tidy 23, CMake from pip, Ninja), run by `tools/linux/run.sh <command…>` on the repository folder,
   its build tree in a Docker volume so `build/` stays the host's. The same image runs in CI. The same presets
   (`debug`, `asan`) build on both systems. ThreadSanitizer stays a macOS DEV run.
 - `Job_runner` takes a `boost::asio::any_io_executor`: a change of the public API, recorded in the CHANGELOG by the
@@ -212,7 +212,7 @@ job, `macos`. Docker runs on this Mac (Ubuntu 24.04 engine, aarch64). Files: too
 </intro>
 
 <actions>
-- action: Leave tools/linux/Dockerfile unchanged — the lead wrote and tried it (Ubuntu 24.04, clang 21.1.8, clang-tidy 21, CMake 4.4.5, Ninja; C++23 compiles there); it is used as it is.
+- action: Leave tools/linux/Dockerfile unchanged — the lead wrote and tried it (Ubuntu 24.04, clang 23.1.8 and clang-tidy 23, the version macOS's Homebrew clang-tidy has, so both systems give the same findings; CMake, Ninja; the whole suite passes there); it is used as it is. A test is never weakened to quiet an analyzer: a finding on one system only is a version difference of the toolchain.
 - action: Create tools/linux/run.sh (executable, `#!/usr/bin/env bash`, `set -euo pipefail`): builds the image `zerox-cpp-core-linux` from tools/linux quietly, then `docker run --rm` with the repository folder mounted at /src, the named volume `zerox-cpp-core-linux-build` mounted at /src/build (the host's build/ is never touched), workdir /src, and runs the arguments it was given. A comment says what it is for and that the build tree lives in the volume.
 - action: .github/workflows/ci.yml: a second job `linux` on `ubuntu-24.04`: checkout, then `tools/linux/run.sh sh -c 'cmake --preset debug && cmake --build --preset debug && ctest --preset all --stop-on-failure && cmake --preset asan && cmake --build --preset asan && ctest --preset asan --stop-on-failure'`. The header comment names both systems.
 - action: README.md: Requirements says macOS (Apple clang 21+) or Linux (clang 21+ with libstdc++ 14; `tools/linux/run.sh` gives the toolchain in Docker), SQLite of the system on Apple and bundled elsewhere; Build and test shows the Linux line. docs/testing.md: a section "On Linux" with the run.sh command, and that ThreadSanitizer runs on macOS.
@@ -222,7 +222,7 @@ If an action or a criterion fails, the cause is found with Protocol D — `/User
 
 <success>
 - [ ] Linux: `(cd externals/zerox.cpp.core && tools/linux/run.sh sh -c 'cmake --preset debug && cmake --build --preset debug && ctest --preset all --stop-on-failure && cmake --preset asan && cmake --build --preset asan && ctest --preset asan --stop-on-failure')` → exit 0, 0 warnings in the build output, 196 tests pass twice
-- [ ] The host's build tree is still macOS's after the Linux run: `grep -c 'CMAKE_HOST_SYSTEM_NAME:INTERNAL=Darwin\|Darwin' externals/zerox.cpp.core/build/debug/CMakeCache.txt` ≥ 1, and `docker volume ls` lists `zerox-cpp-core-linux-build`
+- [ ] The host's build tree is still macOS's after the Linux run: `grep -c 'CMAKE_CACHEFILE_DIR:INTERNAL=/Users/' externals/zerox.cpp.core/build/debug/CMakeCache.txt` ≥ 1, and `docker volume ls` lists `zerox-cpp-core-linux-build`
 - [ ] `ruby -e 'require "yaml"; YAML.load_file("externals/zerox.cpp.core/.github/workflows/ci.yml")'` → exit 0, and the file has the jobs `macos` and `linux`
 - [ ] Gate: `(cd externals/zerox.cpp.core && cmake --preset debug && cmake --build --preset debug)` · `(cd externals/zerox.cpp.core && ast-grep scan --globs '!externals/**')` → exit 0
 - [ ] Block tests: `(cd externals/zerox.cpp.core && ctest --preset all --stop-on-failure)` → all pass, 196
