@@ -29,6 +29,7 @@ using zerox::core::Id;
 using zerox::core::Load_options;
 using zerox::core::Operator;
 using zerox::testing::Player;
+using zerox::testing::Recording;
 using zerox::testing::Session;
 using zerox::testing::Tip_shape;
 using zerox::core::apply;
@@ -37,6 +38,7 @@ using zerox::db::Sqlite_db;
 using zerox::db::Sqlite_repository;
 using zerox::testing::a_cue;
 using zerox::testing::cues_for_queries;
+using zerox::testing::recordings_for_queries;
 using zerox::testing::sessions_for_queries;
 using zerox::testing::open_db;
 using zerox::testing::Temp_dir;
@@ -380,6 +382,50 @@ TEST(SqliteLoadTest, SessionSortByEndedPutsNullsFirst) {
     const std::string query = R"({"sort":[{"selector":"ended"}]})";
     EXPECT_EQ(session_db_ids(repo, query), session_expected_ids(rows, query));
     EXPECT_EQ(session_db_ids(repo, query), (std::vector<std::int64_t>{2, 4, 1, 3}));
+}
+
+std::shared_ptr<Sqlite_repository<Recording>> saved_recordings(Temp_dir& dir,
+                                                               const std::vector<Recording>& rows) {
+    auto db = open_db(dir.path("recordings.db"));
+    if (db == nullptr) {
+        return nullptr;
+    }
+    auto created = Sqlite_repository<Recording>::create(db);
+    if (!created.has_value()) {
+        return nullptr;
+    }
+    const std::shared_ptr<Sqlite_repository<Recording>> repo = *created;
+    for (const auto& recording : rows) {
+        auto saved = repo->save(recording);
+        EXPECT_TRUE(saved.has_value());
+    }
+    return repo;
+}
+
+std::vector<std::int64_t> recording_ids_of(const std::vector<Recording>& rows) {
+    std::vector<std::int64_t> ids;
+    for (const auto& recording : rows) {
+        ids.push_back(recording.id.value);
+    }
+    return ids;
+}
+
+TEST(SqliteLoadTest, BlobConditionsAndOrderGiveTheRowsApplyGives) {
+    Temp_dir dir{"blob_conditions"};
+    const auto rows = recordings_for_queries();
+    auto repo = saved_recordings(dir, rows);
+    ASSERT_NE(repo, nullptr);
+    for (const std::string query :
+         {R"({"filter":["data",">=","0100"],"sort":[{"selector":"data"}]})",
+          R"({"filter":["length",">",1000]})"}) {
+        auto options = parse_load_options<Recording>(query);
+        ASSERT_TRUE(options.has_value()) << query;
+        auto from_db = repo->load(*options);
+        ASSERT_TRUE(from_db.has_value()) << query;
+        auto in_memory = apply<Recording>(rows, *options);
+        ASSERT_TRUE(in_memory.has_value()) << query;
+        EXPECT_EQ(recording_ids_of(from_db->rows), recording_ids_of(in_memory->rows)) << query;
+    }
 }
 
 }  // namespace

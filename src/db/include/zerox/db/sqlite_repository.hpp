@@ -78,6 +78,8 @@ consteval std::string_view column_type() {
         return "INTEGER";
     } else if constexpr (zerox::core::Field_type<M>::storage == zerox::core::Storage::real) {
         return "REAL";
+    } else if constexpr (zerox::core::Field_type<M>::storage == zerox::core::Storage::blob) {
+        return "BLOB";
     } else {
         return "TEXT";
     }
@@ -138,6 +140,16 @@ void read_member(const SQLite::Statement& statement, T& row) {
         stored = zerox::core::Value{column.getInt64()};
     } else if constexpr (zerox::core::Field_type<M>::storage == zerox::core::Storage::real) {
         stored = zerox::core::Value{column.getDouble()};
+    } else if constexpr (zerox::core::Field_type<M>::storage == zerox::core::Storage::blob) {
+        // A zero-length blob may give a null pointer: then the empty Bytes.
+        const std::size_t size = static_cast<std::size_t>(column.getBytes());
+        zerox::core::Bytes bytes;
+        bytes.reserve(size);
+        const auto* const blob = static_cast<const std::uint8_t*>(column.getBlob());
+        for (std::size_t i = 0; i < size; ++i) {
+            bytes.push_back(static_cast<std::byte>(blob[i]));
+        }
+        stored = zerox::core::Value{std::move(bytes)};
     } else {
         const char* const text = column.getText();
         stored = zerox::core::Value{

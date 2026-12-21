@@ -30,6 +30,7 @@ using zerox::core::Id;
 using zerox::core::Load_options;
 using zerox::testing::Player;
 using zerox::testing::Current_player;
+using zerox::testing::Recording;
 using zerox::testing::Session;
 using zerox::testing::Tip_shape;
 using zerox::testing::current_player_id;
@@ -37,6 +38,7 @@ using zerox::db::Sqlite_db;
 using zerox::db::Sqlite_repository;
 using zerox::testing::a_cue;
 using zerox::testing::a_player;
+using zerox::testing::a_recording;
 using zerox::testing::a_session;
 using zerox::testing::open_db;
 using zerox::testing::Temp_dir;
@@ -63,6 +65,7 @@ struct Column {
     std::string name;
     std::string type;
     std::int64_t pk;
+    bool notnull;
 };
 
 std::vector<Column> table_info(Sqlite_db& db, const std::string& table) {
@@ -71,7 +74,8 @@ std::vector<Column> table_info(Sqlite_db& db, const std::string& table) {
         SQLite::Statement pragma(database, "PRAGMA table_info(\"" + table + "\")");
         while (pragma.executeStep()) {
             columns.push_back(
-                {pragma.getColumn(1).getString(), pragma.getColumn(2).getString(), pragma.getColumn(5).getInt64()});
+                {pragma.getColumn(1).getString(), pragma.getColumn(2).getString(),
+                 pragma.getColumn(5).getInt64(), pragma.getColumn(3).getInt64() != 0});
         }
     });
     return columns;
@@ -416,6 +420,92 @@ TEST(SqliteRepositoryTest, UnreadableBoolAndEnumTextReadAsStorageErrorNamingTheC
     ASSERT_FALSE(bad_tip.has_value());
     EXPECT_EQ(bad_tip.error().code, Error_code::storage);
     EXPECT_EQ(bad_tip.error().field, "tip");
+}
+
+TEST(SqliteRepositoryTest, CreateMakesTheRecordingTableWithBlobAndIntegerColumns) {
+    Temp_dir dir{"repo_recording_create"};
+    auto db = open_db(dir.path("recording.db"));
+    ASSERT_NE(db, nullptr);
+    auto created = Sqlite_repository<Recording>::create(db);
+    ASSERT_TRUE(created.has_value());
+
+    const auto columns = table_info(*db, "Recording");
+    ASSERT_EQ(columns.size(), 5u);
+    EXPECT_EQ(columns[0].name, "id");
+    EXPECT_EQ(columns[0].type, "INTEGER");
+    EXPECT_EQ(columns[1].name, "length");
+    EXPECT_EQ(columns[1].type, "INTEGER");
+    EXPECT_TRUE(columns[1].notnull);
+    EXPECT_EQ(columns[2].name, "data");
+    EXPECT_EQ(columns[2].type, "BLOB");
+    EXPECT_TRUE(columns[2].notnull);
+    EXPECT_EQ(columns[3].name, "pause");
+    EXPECT_EQ(columns[3].type, "INTEGER");
+    EXPECT_FALSE(columns[3].notnull);
+    EXPECT_EQ(columns[4].name, "thumbnail");
+    EXPECT_EQ(columns[4].type, "BLOB");
+    EXPECT_FALSE(columns[4].notnull);
+}
+
+TEST(SqliteRepositoryTest, RecordingWithEveryMemberSetRoundTrips) {
+    Temp_dir dir{"repo_recording_roundtrip"};
+    auto db = open_db(dir.path("recording.db"));
+    ASSERT_NE(db, nullptr);
+    auto created = Sqlite_repository<Recording>::create(db);
+    ASSERT_TRUE(created.has_value());
+
+    auto saved = (*created)->save(a_recording());
+    ASSERT_TRUE(saved.has_value());
+    auto found = (*created)->load(*saved);
+    ASSERT_TRUE(found.has_value());
+    ASSERT_TRUE(found->has_value());
+    const Recording& loaded = found->value();
+    EXPECT_EQ(loaded.id, *saved);
+    EXPECT_EQ(loaded.length, std::chrono::milliseconds{1500});
+    EXPECT_EQ(loaded.data, (zerox::core::Bytes{std::byte{0x00}, std::byte{0xFF}}));
+    EXPECT_EQ(loaded.pause, std::chrono::milliseconds{250});
+    EXPECT_EQ(loaded.thumbnail, (zerox::core::Bytes{std::byte{0x89}, std::byte{0x50}}));
+}
+
+TEST(SqliteRepositoryTest, RecordingWithEveryOptionalEmptyRoundTrips) {
+    Temp_dir dir{"repo_recording_empty"};
+    auto db = open_db(dir.path("recording.db"));
+    ASSERT_NE(db, nullptr);
+    auto created = Sqlite_repository<Recording>::create(db);
+    ASSERT_TRUE(created.has_value());
+
+    auto saved = (*created)->save(zerox::core::Describe<Recording>::standard());
+    ASSERT_TRUE(saved.has_value());
+    auto found = (*created)->load(*saved);
+    ASSERT_TRUE(found.has_value());
+    ASSERT_TRUE(found->has_value());
+    const Recording& loaded = found->value();
+    EXPECT_EQ(loaded.id, *saved);
+    EXPECT_EQ(loaded.length, std::chrono::milliseconds{0});
+    EXPECT_TRUE(loaded.data.empty());
+    EXPECT_FALSE(loaded.pause.has_value());
+    EXPECT_FALSE(loaded.thumbnail.has_value());
+}
+
+TEST(SqliteRepositoryTest, AnEmptyBlobIsStoredAsAZeroLengthBlobNotNull) {
+    Temp_dir dir{"repo_recording_empty_blob"};
+    auto db = open_db(dir.path("recording.db"));
+    ASSERT_NE(db, nullptr);
+    auto created = Sqlite_repository<Recording>::create(db);
+    ASSERT_TRUE(created.has_value());
+
+    auto saved = (*created)->save(zerox::core::Describe<Recording>::standard());
+    ASSERT_TRUE(saved.has_value());
+    db->locked([&](SQLite::Database& database) {
+        SQLite::Statement select(database, "SELECT typeof(data), length(data) FROM Recording");
+        EXPECT_TRUE(select.executeStep());
+        EXPECT_EQ(select.getColumn(0).getString(), "blob");
+        EXPECT_EQ(select.getColumn(1).getInt64(), 0);
+    });
+    auto found = (*created)->load(*saved);
+    ASSERT_TRUE(found.has_value());
+    ASSERT_TRUE(found->has_value());
+    EXPECT_TRUE(found->value().data.empty());
 }
 
 }  // namespace
