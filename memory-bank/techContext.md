@@ -6,7 +6,7 @@
 C++23{macOS: Apple clang 21+, Homebrew clang-tidy 23 | Linux: clang 23+libstdc++ 14 in Docker (tools/linux), clang-tidy 23; CMake≥3.29 (CMP0156), Ninja}+SQLite{system on Apple, bundled by SQLiteCpp elsewhere}
 @version::project(zerox_cpp_core VERSION x.y.z) in CMakeLists.txt→zerox/core/version.hpp (configure_file)→tag v<version>+CHANGELOG.md
 @license::MIT{Copyright (c) 2026 Ladislav Sopko, 0ics srls}©User 2026-12-21
-@platform::macOS+Linux✓{v0.2.0; no system header: Boost.DLL program_location, Boost.Process environment, PlatformFolders data dir}; iOS simulator✓{preset ios-sim, arm64, iOS 17.0+, 273/273 in iPhone 17 Pro 2026-12-22; on iOS Boost.Context arm64/aapcs and Boost.Process shell.cpp left out (cmake/dependencies.cmake)}; ?iOS device{code signing}; ?Windows{clang+MSVC STL on the owner VM}
+@platform::macOS+Linux✓{v0.2.0; no system header: Boost.DLL program_location, Boost.Process environment, PlatformFolders data dir}; iOS simulator✓{preset ios-sim, arm64, iOS 17.0+, 273/273 in iPhone 17 Pro 2026-12-22; on iOS Boost.Context arm64/aapcs and Boost.Process shell.cpp left out (cmake/dependencies.cmake)}; iOS device✓{iPhone 16 Pro 2026-12-22: 268/273, the 5 others start a program=forbidden by iOS{run_program_test 3, json_log_test 2}; sdk iphoneos, signed by hand, no preset}; ?Windows{clang+MSVC STL on the owner VM}
 !toolchain::same clang-tidy major on every system{a finding on one system only=version difference; a test is never weakened to quiet an analyzer}©Claude 2026-12-21
 
 [DEPENDENCIES]{cmake/dependencies.cmake, FetchContent, SYSTEM}

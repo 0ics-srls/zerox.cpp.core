@@ -19,7 +19,8 @@ app is built on. No app's name and no app's records are in it: an app brings its
 
 - C++23: macOS (Apple clang 21 or newer), Linux (clang 21+ with libstdc++ 14; `tools/linux/run.sh` gives the
   toolchain in Docker) or the iOS simulator on Apple silicon (Xcode with the iOS SDK, arm64, iOS 17.0 or newer),
-  built by the preset `ios-sim`; a real device needs code signing and is not built yet.
+  built by the preset `ios-sim`; on a real iPhone the suite passes except the 5 tests that start a program,
+  which iOS forbids (docs/testing.md).
 - CMake 3.29 or newer, Ninja, clang-tidy (the build runs it on every target: a finding fails the build).
 - SQLite of the system on Apple (the Apple SDK), bundled by SQLiteCpp everywhere else.
 - The executable's path, the environment and the data folder come from Boost.DLL, Boost.Process and PlatformFolders

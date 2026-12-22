@@ -14,4 +14,4 @@
 [NEXT]
 ?ImportFromAnOlderDb{TODO ©User 2026-12-21: a new app version opens a new db and imports the rows of the older one; nothing written yet, decided when an app needs it}
 ?Windows{clang GNU driver+MSVC STL/SDK on the owner VM; Boost.Nowide for UTF-8 paths (spdlog file sink, SQLite path); no TSan there}
-?iOS{config file in the read-only bundle; real device needs code signing, not built yet; Boost.Process environment checked by the suite in the simulator}
+?iOS{config file in the read-only bundle; real device run by hand 268/273, see techContext; Boost.Process environment checked by the suite in the simulator}

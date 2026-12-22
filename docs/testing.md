@@ -39,8 +39,10 @@ executable's tests through the emulator after linking it.
 xcrun simctl bootstatus "iPhone 17 Pro" -b && cmake --preset ios-sim && cmake --build --preset ios-sim && ctest --preset ios-sim --stop-on-failure
 ```
 
-The simulator runs processes where a real device does not: `run_program` and the json_log probe pass in the
-simulator; a device run is a later step.
+The simulator runs processes where a real device does not. On an iPhone 16 Pro (2026-12-22, built with the
+`iphoneos` SDK, each test program signed and installed as an app) 268 of the 273 tests pass; the 5 others start a
+program with `run_program` (3 of `run_program_test`, 2 of `json_log_test`), and iOS answers "Operation not
+permitted". There is no preset for the device: signing belongs to whoever builds.
 
 ## Rules
 
