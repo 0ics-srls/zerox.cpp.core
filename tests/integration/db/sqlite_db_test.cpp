@@ -12,6 +12,7 @@
 
 #include <zerox/core/error.hpp>
 #include <zerox/db/sqlite_db.hpp>
+#include <zerox/testing/sqlite.hpp>
 #include <zerox/testing/temp_dir.hpp>
 
 namespace {
@@ -19,14 +20,8 @@ namespace {
 using zerox::core::Error;
 using zerox::core::Error_code;
 using zerox::db::Sqlite_db;
+using zerox::testing::open_db;
 using zerox::testing::Temp_dir;
-
-// Opens a db or fails the test with its error.
-std::shared_ptr<Sqlite_db> open_or_fail(const std::filesystem::path& file) {
-    auto opened = Sqlite_db::open(file);
-    EXPECT_TRUE(opened.has_value());
-    return opened.has_value() ? *opened : nullptr;
-}
 
 // The first column of the first row of a query, under the db's lock; no row → no value.
 std::optional<std::string> read_first(const std::shared_ptr<Sqlite_db>& db, const std::string& query) {
@@ -40,7 +35,7 @@ std::optional<std::string> read_first(const std::shared_ptr<Sqlite_db>& db, cons
 TEST(SqliteDbTest, OpenOnNewPathCreatesTheFile) {
     Temp_dir dir{"open_creates"};
     const auto file = dir.path("created.db");
-    const auto db = open_or_fail(file);
+    const auto db = open_db(file);
     ASSERT_NE(db, nullptr);
     EXPECT_TRUE(std::filesystem::exists(file));
 }
@@ -57,7 +52,7 @@ TEST(SqliteDbTest, OpenInMissingFolderReturnsStorageErrorNamingThePath) {
 TEST(SqliteDbTest, OpenSetsTheJournalModeToWal) {
     Temp_dir dir{"open_wal"};
     const auto file = dir.path("wal.db");
-    const auto db = open_or_fail(file);
+    const auto db = open_db(file);
     ASSERT_NE(db, nullptr);
 
     // The journal mode is stored in the file: a second connection on it reads it. Read-write: a read-only
@@ -71,7 +66,7 @@ TEST(SqliteDbTest, OpenSetsTheJournalModeToWal) {
 
 TEST(SqliteDbTest, OpenSetsSynchronousToNormal) {
     Temp_dir dir{"open_synchronous"};
-    const auto db = open_or_fail(dir.path("synchronous.db"));
+    const auto db = open_db(dir.path("synchronous.db"));
     ASSERT_NE(db, nullptr);
 
     const auto sync = db->locked([&](SQLite::Database& database) -> std::optional<int> {
@@ -87,7 +82,7 @@ TEST(SqliteDbTest, OpenSetsSynchronousToNormal) {
 // the timeout is read back from the connection, no wait is staged.
 TEST(SqliteDbTest, OpenSetsTheBusyTimeoutTo5000Milliseconds) {
     Temp_dir dir{"open_busy_timeout"};
-    const auto db = open_or_fail(dir.path("busy.db"));
+    const auto db = open_db(dir.path("busy.db"));
     ASSERT_NE(db, nullptr);
 
     const auto timeout = db->locked([&](SQLite::Database& database) -> std::optional<int> {
@@ -103,7 +98,7 @@ TEST(SqliteDbTest, OpenSetsTheBusyTimeoutTo5000Milliseconds) {
 TEST(SqliteDbTest, RunThatInsertsCommitsTheRowAfterReopen) {
     Temp_dir dir{"run_commit"};
     const auto file = dir.path("commit.db");
-    const auto db = open_or_fail(file);
+    const auto db = open_db(file);
     ASSERT_NE(db, nullptr);
     db->locked([&](SQLite::Database& database) { database.exec("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)"); });
 
@@ -117,7 +112,7 @@ TEST(SqliteDbTest, RunThatInsertsCommitsTheRowAfterReopen) {
     });
     ASSERT_TRUE(run.has_value());
 
-    const auto reopened = open_or_fail(file);
+    const auto reopened = open_db(file);
     ASSERT_NE(reopened, nullptr);
     const auto value = read_first(reopened, "SELECT v FROM t");
     ASSERT_TRUE(value.has_value());
@@ -127,7 +122,7 @@ TEST(SqliteDbTest, RunThatInsertsCommitsTheRowAfterReopen) {
 TEST(SqliteDbTest, RunThatFailsRollsBackTheRowAndReturnsTheError) {
     Temp_dir dir{"run_rollback"};
     const auto file = dir.path("rollback.db");
-    const auto db = open_or_fail(file);
+    const auto db = open_db(file);
     ASSERT_NE(db, nullptr);
     db->locked([&](SQLite::Database& database) { database.exec("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)"); });
 
@@ -143,14 +138,14 @@ TEST(SqliteDbTest, RunThatFailsRollsBackTheRowAndReturnsTheError) {
     ASSERT_FALSE(run.has_value());
     EXPECT_EQ(run.error().detail, work_failure.detail);
 
-    const auto reopened = open_or_fail(file);
+    const auto reopened = open_db(file);
     ASSERT_NE(reopened, nullptr);
     EXPECT_FALSE(read_first(reopened, "SELECT v FROM t").has_value());  // no row: rolled back
 }
 
 TEST(SqliteDbTest, RunBreakingAUniqueConstraintReturnsConflict) {
     Temp_dir dir{"run_unique"};
-    const auto db = open_or_fail(dir.path("unique.db"));
+    const auto db = open_db(dir.path("unique.db"));
     ASSERT_NE(db, nullptr);
     db->locked([&](SQLite::Database& database) {
         database.exec("CREATE TABLE t (v TEXT UNIQUE)");
@@ -168,7 +163,7 @@ TEST(SqliteDbTest, RunBreakingAUniqueConstraintReturnsConflict) {
 TEST(SqliteDbTest, RunWhoseWorkThrowsRollsBackAndReturnsStorage) {
     Temp_dir dir{"run_throws"};
     const auto file = dir.path("throws.db");
-    const auto db = open_or_fail(file);
+    const auto db = open_db(file);
     ASSERT_NE(db, nullptr);
     db->locked([&](SQLite::Database& database) { database.exec("CREATE TABLE t (v TEXT)"); });
 
@@ -187,7 +182,7 @@ TEST(SqliteDbTest, RunWhoseWorkThrowsRollsBackAndReturnsStorage) {
 
 TEST(SqliteDbTest, ANestedRunThatFailsUndoesOnlyItsOwnRowsAndTheOuterRunCommitsTheRest) {
     Temp_dir dir{"nested_partial"};
-    const auto db = open_or_fail(dir.path("nested.db"));
+    const auto db = open_db(dir.path("nested.db"));
     ASSERT_NE(db, nullptr);
     db->locked([&](SQLite::Database& database) { database.exec("CREATE TABLE t (v TEXT)"); });
     const auto insert = [&](const std::string& value) {
@@ -215,7 +210,7 @@ TEST(SqliteDbTest, ANestedRunThatFailsUndoesOnlyItsOwnRowsAndTheOuterRunCommitsT
 
 TEST(SqliteDbTest, ANestedRunSucceedsAndAnOuterFailureUndoesItsRowsToo) {
     Temp_dir dir{"nested_outer_fails"};
-    const auto db = open_or_fail(dir.path("nested.db"));
+    const auto db = open_db(dir.path("nested.db"));
     ASSERT_NE(db, nullptr);
     db->locked([&](SQLite::Database& database) { database.exec("CREATE TABLE t (v TEXT)"); });
     const auto insert = [&](const std::string& value) {
@@ -242,7 +237,7 @@ TEST(SqliteDbTest, ANestedRunSucceedsAndAnOuterFailureUndoesItsRowsToo) {
 
 TEST(SqliteDbTest, ThreeNestedRunsCommitTogetherWithTheOutermost) {
     Temp_dir dir{"nested_three"};
-    const auto db = open_or_fail(dir.path("nested.db"));
+    const auto db = open_db(dir.path("nested.db"));
     ASSERT_NE(db, nullptr);
     db->locked([&](SQLite::Database& database) { database.exec("CREATE TABLE t (v TEXT)"); });
     const auto insert = [&](const std::string& value) {
@@ -272,7 +267,7 @@ TEST(SqliteDbTest, ThreeNestedRunsCommitTogetherWithTheOutermost) {
 // completes. Deterministic: no timed wait — with the lock still held the join could never return.
 TEST(SqliteDbTest, AnActionRunsOutsideTheLockSoARunOfAnotherThreadStartedFromItCompletes) {
     Temp_dir dir{"action_outside_lock"};
-    const auto db = open_or_fail(dir.path("action.db"));
+    const auto db = open_db(dir.path("action.db"));
     ASSERT_NE(db, nullptr);
     db->locked([&](SQLite::Database& database) { database.exec("CREATE TABLE t (v TEXT)"); });
 
