@@ -24,7 +24,8 @@ endforeach()
 # ZEROX_EXTRA_BOOST_LIBRARIES: the Boost libraries only the consumer needs, set before it adds the library, so that
 # one Boost serves both. FORCE: a build folder configured before keeps its old list otherwise.
 set(ZEROX_EXTRA_BOOST_LIBRARIES "" CACHE STRING "Boost libraries the consumer needs besides the library's own")
-set(BOOST_INCLUDE_LIBRARIES "pfr;asio;dll;process;nowide;algorithm;${ZEROX_EXTRA_BOOST_LIBRARIES}" CACHE STRING "" FORCE)
+set(boost_libraries pfr asio dll process nowide algorithm ${ZEROX_EXTRA_BOOST_LIBRARIES})
+set(BOOST_INCLUDE_LIBRARIES "${boost_libraries}" CACHE STRING "" FORCE)
 set(BOOST_PROCESS_USE_STD_FS ON CACHE BOOL "")
 set(BOOST_DLL_USE_STD_FS ON CACHE BOOL "")
 FetchContent_Declare(Boost
