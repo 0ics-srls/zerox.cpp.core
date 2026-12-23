@@ -30,6 +30,7 @@ struct Field {
     double minimum = -std::numeric_limits<double>::infinity();
     double maximum = std::numeric_limits<double>::infinity();
     std::string_view source{};
+    double step = 0;  // how finely the number is edited, in the field's unit; 0: none stated
 };
 
 // Specialized beside each entity, in its header.

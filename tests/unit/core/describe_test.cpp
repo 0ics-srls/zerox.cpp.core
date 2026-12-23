@@ -83,4 +83,16 @@ struct Describe<Mismatched> {
 
 static_assert(!Described<Mismatched>);
 
+TEST(DescribeTest, AFieldSaysTheStepItIsEditedWith) {
+    constexpr Field length{"Length", zerox::core::Unit::metre, 1.5, 3.2, "measured", 0.001};
+    EXPECT_DOUBLE_EQ(length.step, 0.001);
+}
+
+TEST(DescribeTest, AFieldWithNoStepStatedHasNone) {
+    constexpr Field name{"Name"};
+    constexpr Field length{"Length", zerox::core::Unit::metre, 1.5, 3.2, "measured"};
+    EXPECT_DOUBLE_EQ(name.step, 0.0);
+    EXPECT_DOUBLE_EQ(length.step, 0.0);
+}
+
 }  // namespace zerox::core
