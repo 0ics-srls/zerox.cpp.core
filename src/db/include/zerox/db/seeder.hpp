@@ -24,7 +24,8 @@
 
 namespace zerox::db {
 
-// The value of PRAGMA user_version once a db holds its first rows; a new SQLite file has 0.
+// The value of PRAGMA user_version once a db holds its first rows, unless its app gives another; a new SQLite file
+// has 0.
 inline constexpr int seeded_user_version = 1;
 
 namespace detail {
@@ -142,17 +143,19 @@ public:
     //   3. per type in order, a table that already holds a row (load{take = 1}) →
     //      Error{conflict, "<Describe<T>::table>", "holds rows but was never seeded"};
     //   4. save every row, types in order → the first Error is returned and the run rolls back;
-    //   5. PRAGMA user_version = seeded_user_version through locked() (rolled back with the run on a failure).
-    [[nodiscard]] std::expected<void, zerox::core::Error> seed_new_db(const zerox::core::Seed_rows<T...>& rows) {
-        return m_db->run([this, &rows]() -> std::expected<void, zerox::core::Error> {
-            const auto version =
+    //   5. PRAGMA user_version = version through locked() (rolled back with the run on a failure).
+    [[nodiscard]] std::expected<void, zerox::core::Error> seed_new_db(const zerox::core::Seed_rows<T...>& rows,
+                                                                      int version = seeded_user_version) {
+        if (version == 0) throw std::invalid_argument("version 0 is the one of a new file");
+        return m_db->run([this, &rows, version]() -> std::expected<void, zerox::core::Error> {
+            const auto found =
                 m_db->locked([](SQLite::Database& database) { return database.execAndGet("PRAGMA user_version").getInt64(); });
-            if (version != 0) return {};
+            if (found != 0) return {};
             if (auto checked = detail::check_rows(rows); !checked.has_value()) return checked;
             if (auto refused = detail::refuse_seeded_tables(m_repositories); !refused.has_value()) return refused;
             if (auto saved = detail::save_rows(rows, m_repositories); !saved.has_value()) return saved;
             m_db->locked(
-                [](SQLite::Database& database) { database.exec(std::format("PRAGMA user_version = {}", seeded_user_version)); });
+                [version](SQLite::Database& database) { database.exec(std::format("PRAGMA user_version = {}", version)); });
             return {};
         });
     }

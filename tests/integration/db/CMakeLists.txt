@@ -1,3 +1,4 @@
+zerox_integration_test(db_version_test zerox::db zerox::testing)
 zerox_integration_test(sqlite_db_test zerox::db zerox::testing)
 zerox_integration_test(sqlite_repository_test zerox::db zerox::testing)
 zerox_integration_test(sqlite_schema_test zerox::db zerox::testing)

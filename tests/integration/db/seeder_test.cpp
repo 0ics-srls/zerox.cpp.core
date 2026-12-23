@@ -141,6 +141,24 @@ TEST(SeederTest, ASeededDbIsMarkedInItsUserVersion) {
     EXPECT_EQ(user_version(db), 1);
 }
 
+TEST(SeederTest, ADbSeededAtAVersionIsMarkedWithItAndSeededOnce) {
+    Temp_dir dir{"seed_version"};
+    auto db = open_db(dir.path("seed.db"));
+    ASSERT_NE(db, nullptr);
+    auto repos = make_repos(db);
+    assert_repos_open(repos);
+
+    Seeder<Player, Cue, Current_player> seeder(db, repos.players, repos.cues, repos.current_players);
+    ASSERT_TRUE(seeder.seed_new_db(standard_first_rows(), 2).has_value());
+    EXPECT_EQ(user_version(db), 2);
+
+    ASSERT_TRUE(repos.current_players->remove(current_player_id).has_value());
+    ASSERT_TRUE(seeder.seed_new_db(standard_first_rows(), 2).has_value());
+    const auto current = repos.current_players->load(current_player_id);
+    ASSERT_TRUE(current.has_value());
+    EXPECT_FALSE(current->has_value());
+}
+
 TEST(SeederTest, ASeededDbIsNeverSeededAgainAlsoWhenItsRowsWereRemoved) {
     Temp_dir dir{"seed_removed"};
     auto db = open_db(dir.path("seed.db"));

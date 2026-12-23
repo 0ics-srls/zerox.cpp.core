@@ -1,4 +1,4 @@
-add_library(zerox_db STATIC src/sqlite_db.cpp)
+add_library(zerox_db STATIC src/db_version.cpp src/sqlite_db.cpp)
 add_library(zerox::db ALIAS zerox_db)
 target_include_directories(zerox_db PUBLIC include)
 target_link_libraries(zerox_db PUBLIC zerox::core SQLiteCpp)
