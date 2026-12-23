@@ -8,7 +8,7 @@ app is built on. No app's name and no app's records are in it: an app brings its
 |---|---|---|
 | `zerox::core` | `Describe<T>` and `check<T>`, `Id`, `Error`, `Unit`; the contracts `IRepository<T>`, `ITransactions`, `IChanges`, `IRule<T>`, `IClock`; `Load_options` (the query of a read); `Commit_actions`; `Seed_rows<T...>`; settings; the job's `Progress`; the version | Boost.PFR and Boost.Algorithm (Boost 1.93), magic_enum, nlohmann/json, date |
 | `zerox::db` | `Sqlite_db`, `Sqlite_repository<T>`, `Schema<T>`, `Seeder<T...>` | `zerox::core`, SQLiteCpp over the system SQLite |
-| `zerox::domain` | `Record_service<T>`, `Change_hub` | `zerox::core`, sigslot |
+| `zerox::domain` | `Record_service<T>`, `Change_hub`, `Notices<Args...>` | `zerox::core`, sigslot |
 | `zerox::app` | `process_sources`, `read_settings`, `Job_runner`, the JSON-lines log, `System_clock` | `zerox::domain`, spdlog, nlohmann/json, Boost.Asio (Boost 1.93) |
 | `zerox::facade` | the kit of a C door: `Area_states`, the per-thread refusal text, the record ⇄ C row conversion, a job's cancellation handle and progress callback | `zerox::core`, Boost.PFR, magic_enum |
 | `zerox::testing` | fakes of the contracts, `Temp_dir`, `Manual_clock`, SQLite helpers, sample records | `zerox::core` |

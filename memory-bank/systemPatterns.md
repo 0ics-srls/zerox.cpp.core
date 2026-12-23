@@ -5,7 +5,7 @@
 [LAYERS]{CMake targets, aliases zerox::<layer>}
 core{zerox_core: Describe<T>, check<T>, Id, Error, Unit, contracts IRepository<T>|ITransactions|IChanges|IRule<T>|IClock, Load_options, Commit_actions, Seed_rows, settings, job Progress, version.hpp; depends on nothing of the library}
 db{zerox_db: Sqlite_db, Sqlite_repository<T>, Schema<T>, Seeder<T...>}→core
-domain{zerox_domain: Record_service<T>, Change_hub}→core
+domain{zerox_domain: Record_service<T>, Change_hub, Notices<Args...>}→core
 app{zerox_app: process_sources, read_settings, Job_runner, json log, System_clock}→domain
 facade{zerox_facade INTERFACE: Area_states, refusal per thread, c_convert, job_door (Cancel, progress_of)}→core
 testing{zerox_testing INTERFACE: fakes, Temp_dir, Manual_clock, sqlite helpers, sample records}→core

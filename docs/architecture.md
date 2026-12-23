@@ -5,7 +5,7 @@
 ```
             zerox::app      process_sources, read_settings, Job_runner, json log, System_clock
                  │
-           zerox::domain    Record_service<T>, Change_hub
+           zerox::domain    Record_service<T>, Change_hub, Notices<Args...>
                  │
 zerox::db        │          Sqlite_db, Sqlite_repository<T>, Schema<T>, Seeder<T...>
      └──── zerox::core ───┘ Describe<T>, check<T>, Id, Error, contracts, Load_options, settings, …
