@@ -18,6 +18,7 @@ Linux: the library builds and passes its whole suite on Linux as on macOS, and n
 iOS: the library builds for the iOS simulator and passes its whole suite there.
 
 ### Added
+- `Unit`: second, metre per second, metre per second squared, second per metre, radian, degree, pascal.
 - `ZEROX_EXTRA_BOOST_LIBRARIES`: the Boost libraries a consumer needs besides the library's own, from the same Boost.
 - Linux support: clang 23 with libstdc++ 14. `tools/linux/Dockerfile` and `tools/linux/run.sh` give the toolchain in
   Docker.
